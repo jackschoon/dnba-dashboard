@@ -119,6 +119,11 @@ label.tpl{gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}label.tpl
 .pcn{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 12px 10px;border-top:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}.pcn>span:nth-child(even){text-align:right}.pcn small{display:block;color:var(--mute);font-size:12px}
 .pc.opp .pcn>span:nth-child(odd){text-align:right;order:2}.pc.opp .pcn>span:nth-child(even){text-align:left;order:1}.pc.opp .pcn>span:nth-child(3){order:4}.pc.opp .pcn>span:nth-child(4){order:3}
 .pc .call{padding:0 12px 10px}.pc.opp .mchips{justify-content:flex-end}.pcn>span{font-size:inherit!important}
+.sb .sbw{margin-bottom:8px}.sbr{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.sbr>:last-child{text-align:right}.sbr>span{text-align:center;font-size:13px;color:var(--mute);line-height:1.2}.sbr small{display:block;font-size:11px;opacity:.8}
+.sbr b{font-family:"Inter Tight";font-size:20px;font-weight:600;color:var(--mute)}.sbr b.lead{color:var(--ink);font-weight:700}.sbr.big2 b{font-size:30px}
+.sbh{padding-top:0}.sbh h3{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbp{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:14px}.sbp b{font-family:"Inter Tight";font-size:22px}.sbbar{margin-top:6px}
 .lgc{display:none}tr.cut td{border-bottom:2px dashed var(--red)}
 @media(max-width:600px){.lgt{display:none}.lgc{display:grid;gap:8px;margin-top:12px}
 .lgi{background:var(--chip);border-radius:10px;padding:10px 12px;border-left:4px solid transparent}.lgi.mine{border-left-color:var(--red);background:light-dark(#fff3f2,#2b1c1b)}
@@ -447,13 +452,15 @@ function renderMatchup(){
     ${isMe&&r.s.call&&r.s.cls!=='lock'?`<div class="call ${r.s.cls||''}">${esc(r.s.call)}</div>`:''}</div>`};
   const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:0)-(b?.id?b.s.ev:0);
     return `<div class="mrow2">${cell(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?cell(b,false):'<div></div>'}</div>`}).join('');
-  el.innerHTML=`<div class="card"><div class="mute">Week ${D.week} · Lock-in matchup</div>
-   <div class="grid sumg" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-top:6px">
-    <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div class="sumt">chance you win this week</div></div>
-    <div class="n sums" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final</div></div>
-   </div><div class="bar"><i style="width:${pct}%"></i></div></div>
+  const sbr=(x,y,lab,sub,big)=>`<div class="sbr${big?' big2':''}"><b class="${x>y+0.05?'lead':''}">${f1(x)}</b><span>${lab}${sub?`<small>${sub}</small>`:''}</span><b class="${y>x+0.05?'lead':''}">${opp?f1(y):'–'}</b></div>`;
+  el.innerHTML=`<div class="card sb"><div class="mute sbw">Week ${D.week} · Lock-in matchup</div>
+   <div class="sbr sbh"><h3>${esc(D.teamName(mine.roster_id))}</h3><span></span><h3>${esc(opp?D.teamName(opp.roster_id):'Bye')}</h3></div>
+   ${sbr(A.cur,B.cur,'Locked in','score right now')}
+   ${sbr(A.ev,B.ev,'Projected final','our model',true)}
+   ${sbr(A.slp,B.slp,'Sleeper-style','like the Sleeper app')}
+   <div class="sbp"><span class="${pct>=50?'good':'bad'}"><b>${pct}%</b> chance you win</span><span class="mute">${100-pct}%</span></div>
+   <div class="bar sbbar"><i style="width:${pct}%"></i></div></div>
    <div class="card mtable">
-    <div class="mrow mhead"><div class="mc"><h3>${esc(D.teamName(mine.roster_id))}</h3>${kp(A,'flex-start')}</div><div class="mslot"><span class="mute">Slot</span><span class="mute">Edge</span></div><div class="mc opp"><h3>${esc(opp?D.teamName(opp.roster_id):'Bye')}</h3>${opp?kp(B,'flex-end'):''}</div></div>
     ${rowsHtml}
    </div>
    <p class="mute">Edge is your projected score minus theirs for that slot. Projections assume both sides lock smartly, and yours follows the Lineup tab's plan. “Locked in” counts locked games plus the last game of anyone with no games left (Sleeper counts that automatically). The box under each name is the game counting right now (the locked game, or the latest one if nothing is locked), with that game's projection under the score. The bottom shows the next game and its projection. Sleeper doesn't share locks publicly, so click a finished game on either side to mark it locked (this page only), and click again to clear.</p>`;
