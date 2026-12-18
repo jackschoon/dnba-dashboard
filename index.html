@@ -124,7 +124,7 @@ label.tpl{gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}label.tpl
 .sbr b{font-family:"Inter Tight";font-size:20px;font-weight:600;color:var(--mute)}.sbr b.lead{color:var(--ink);font-weight:700}.sbr.big2 b{font-size:30px}
 .sbh{padding-top:0}.sbh h3{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbp{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:14px}.sbp b{font-family:"Inter Tight";font-size:22px}.sbbar{margin-top:6px}
-.lgc{display:none}tr.cut td{border-bottom:2px dashed var(--red)}
+.chip.inel{text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.45;cursor:not-allowed}.lgc{display:none}tr.cut td{border-bottom:2px dashed var(--red)}
 @media(min-width:0){.lgt{display:none}.lgc{display:grid;gap:10px;margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}.lgcut{grid-column:1/-1}.lkt{display:none}
 .lgi{background:var(--chip);border-radius:10px;padding:10px 12px;border-left:4px solid transparent}.lgi.mine{border-left-color:var(--red);background:light-dark(#fff3f2,#2b1c1b)}
 .lgh{display:flex;align-items:center;gap:10px}.lgr{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--panel);color:var(--mute)}.lgi.po .lgr{background:var(--ink);color:var(--panel)}
@@ -400,8 +400,9 @@ const injTxt=id=>{const i=D.players[id]?.inj;if(!i)return'';const ii=D.injI?.[id
   const extra=ii?.back?` · back ~${dl(ii.back)}`:ii?.long?' · out 2+ wks':'';
   const tip=ii?.back?'Estimated from Sleeper projections, which skip the games he is expected to miss':ii?.long?'Sleeper projects no games for him this week or next':'';
   return ` <span class="inj"${tip?` title="${tip}"`:''}>${esc(i)}${extra}</span>`};
-function chips(info,pickId,lockGid){
+function chips(info,pickId,lockGid,rid){
   return info.list.map(g=>{const d=new Date(g.date+'T12:00:00');const day=d.toLocaleDateString(undefined,{weekday:'short'});
+    if(g.status==='complete'&&rid&&eligible(pickId,rid,g)===false&&lockGid!==g.gid){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;return `<span class="chip inel" title="Played while not in the starting lineup, so it can't be locked">${txt}</span>`}
     if(g.status==='complete'){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;const on=lockGid===g.gid;
       const cls=`chip ${g.played?'done':'off'}${on?' lk':''}`;const t=`${esc(g.date)} vs ${esc(g.opp)}`;
       return pickId?`<button type="button" class="${cls}" data-pick="${esc(pickId)}" data-gid="${esc(g.gid)}" aria-pressed="${on}" title="${on?'Locked game. Click to clear':'Click to mark this game as locked'}">${on?'<span class="lkt">Locked · </span>':''}${txt}</button>`:`<span class="${cls}" title="${t}">${on?'<span class="lkt">Locked · </span>':''}${txt}</span>`}
@@ -411,18 +412,42 @@ function chips(info,pickId,lockGid){
 /* Which game is locked for a starter.
    Sleeper's public feed doesn't say which game is locked (and its copies disagree), so locks come
    only from what you click on this page. Unlocked players count their latest game (a DNP counts 0). */
+/* Lock eligibility: a game can only be locked if the player was in the starting lineup when it tipped off.
+   Sleeper doesn't share lineup history, so each refresh logs the starters of both teams in your matchup
+   (stored with the locks and synced). Games before the first log are unknown and stay lockable. A GitHub Action also logs every team every
+   10 minutes into lineups.json, so tracking continues when nobody has the page open. */
+const luKey=rid=>`${D.week}:lu:${rid}`;
+function recordLineups(){
+  const{mine,opp}=myMatch();let changed=false;
+  for(const m of[mine,opp]){if(!m)continue;
+    const copies=D.matchupCopies.map(c=>c.find(x=>x.roster_id===m.roster_id)?.starters?.join(',')).filter(Boolean);
+    if(!copies.length||copies.some(c=>c!==copies[0]))continue; // Sleeper's cached copies disagree: wait
+    const log=D.locks[luKey(m.roster_id)]||[];const last=log[log.length-1];
+    if(!last||last[1]!==copies[0]){log.push([Date.now(),copies[0]]);D.locks[luKey(m.roster_id)]=log.slice(-60);changed=true}}
+  if(changed){ls.set('dnba_locks',D.locks);if(D.syncMode==='owner')syncPush()}
+}
+async function loadLineupFile(){try{const r=await fetch('./lineups.json?_='+Math.floor(Date.now()/60e3));if(r.ok){const j=await r.json();if(j.week===D.week)D.luFile=j}}catch(e){}}
+function lineupLog(rid){const a=D.locks[luKey(rid)],b=D.luFile?.teams?.[rid];if(!b)return Array.isArray(a)?a:null;if(!Array.isArray(a))return b;
+  return [...a,...b].sort((x,y)=>x[0]-y[0]).filter((x,i,arr)=>!i||x[1]!==arr[i-1][1])}
+function eligible(id,rid,g){
+  const log=lineupLog(rid);if(!log||!log.length)return null;
+  let iso=tipOf(D.games[g.gid]);if(iso&&/T\d\d:\d\dZ$/.test(iso))iso=iso.replace('Z',':00Z');
+  const tip=iso?Date.parse(iso):Date.parse(g.date+'T23:00:00Z');
+  let e=null;for(const x of log){if(x[0]<=tip)e=x;else break}
+  if(!e)return null;return e[1].split(',').includes(String(id));
+}
 function lockedGame(id,rid,mine){
   const w=D.wk[id];if(!w)return null;const done=w.list.filter(g=>g.status==='complete');if(!done.length)return null;
   if(mine){const v=D.locks[D.week+':'+id];if(v==='none')return null;if(typeof v==='string'){const g=done.find(x=>x.gid===v);if(g)return{g,how:'manual'}}}
   return null;
 }
 function counted(id,lk){const w=D.wk[id];if(lk)return lk.g.actual;if(!w)return 0;if(w.live)return w.live.actual||0;return w.last?(w.last.actual||0):0}
-function starterEV(id,lk){
+function starterEV(id,lk,rid){
   const w=D.wk[id];if(!w)return{ev:0,call:'',th:null};
   const day=g=>new Date(g.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
   if(lk)return{ev:lk.g.actual,call:`Locked: ${day(lk.g)} ${f1(lk.g.actual)}${lk.how==='auto'?' (from Sleeper)':''}`,cls:'lock'};
   if(w.live)return{ev:Math.max(w.live.actual||0,w.plan.ev??0)*0.5+(w.live.mean)*0.5,call:'Game in progress',cls:''};
-  const W=w.plan.ev;const c=w.last?(w.last.actual||0):null;
+  const W=w.plan.ev;const lastOk=!(w.last&&eligible(id,rid??D.me.roster_id,w.last)===false);const c=w.last&&lastOk?(w.last.actual||0):null;
   if(c!=null&&W==null)return{ev:c,call:'Last game counts',cls:''};
   if(c!=null&&W!=null)return c>=W?{ev:c,call:`Lock ${day(w.last)} ${f1(c)} now`,cls:'lock',th:W}:{ev:W,call:`Don't lock. Next game: lock if ≥ ${f1(w.plan.th[0]??w.rem[0]?.mean)}`,cls:'wait',th:W};
   if(W!=null)return{ev:W,call:w.rem.length>1?`Next game: lock if ≥ ${f1(w.plan.th[0])}`:'One game left: it counts',cls:''};
@@ -440,9 +465,9 @@ function sideProjection(m){
   let cur=0,ev=0,v=0,slp=0;const rows=[];
   m.starters.forEach((id,i)=>{if(id==='0'){rows.push({slot:D.slots[i],id:null});return}
     const mine=m.roster_id===D.me.roster_id;const locked=lockedGame(id,m.roster_id,true);const pts=counted(id,locked);
-    const s=starterEV(id,locked);const w0=D.wk[id];const final=locked||(w0&&!w0.rem.length&&!w0.live&&w0.last);if(final)cur+=pts;ev+=s.ev;slp+=final?pts:(w0?.rem.length?w0.rem[w0.rem.length-1].mean:pts);
+    const s=starterEV(id,locked,m.roster_id);const w0=D.wk[id];const final=locked||(w0&&!w0.rem.length&&!w0.live&&w0.last);if(final)cur+=pts;ev+=s.ev;slp+=final?pts:(w0?.rem.length?w0.rem[w0.rem.length-1].mean:pts);
     const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
-    rows.push({slot:D.slots[i],id,pts,s,w,locked,mine})});
+    rows.push({slot:D.slots[i],id,pts,s,w,locked,mine,rid:m.roster_id})});
   return{cur,ev,sd:Math.sqrt(v),rows,slp};
 }
 function renderMatchup(){
@@ -467,7 +492,7 @@ function renderMatchup(){
     const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(whenTxt(G,ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
       :`<div class="pcn"><span class="mute">No games left</span><span></span></div>`;
     return `<div class="pc ${side}"><div class="pch"><b>${short(r.id)}</b><div class="pcm">${pos} · ${esc(team)} · proj ${f1(r.s.ev)}</div>${injTxt(r.id)}</div>
-    <div class="pct">${top}</div><div class="mchips">${chips(w,r.id,r.locked?.g.gid)}</div>${nxt}
+    <div class="pct">${top}</div><div class="mchips">${chips(w,r.id,r.locked?.g.gid,r.rid)}</div>${nxt}
     ${isMe&&r.s.call&&r.s.cls!=='lock'?`<div class="call ${r.s.cls||''}">${esc(r.s.call)}</div>`:''}</div>`};
   const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:0)-(b?.id?b.s.ev:0);
     return `<div class="mrow2">${cell(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?cell(b,false):'<div></div>'}</div>`}).join('');
@@ -754,7 +779,7 @@ async function syncPull(){
     if(r.status===404){D.syncOk=true;if(Object.keys(D.locks).length)await syncPush();return false}
     if(!r.ok)throw new Error(r.status);const j=await r.json();const fl=j.fields||{};
     const up=+(fl.updated?.integerValue||0);D.syncOk=true;
-    if(up>ls.get(syncAtKey(),0)){D.locks=JSON.parse(fl.locks?.stringValue||'{}');ls.set('dnba_locks',D.locks);ls.set(syncAtKey(),up);
+    if(up>ls.get(syncAtKey(),0)){const old=D.locks;D.locks=JSON.parse(fl.locks?.stringValue||'{}');for(const[k,v]of Object.entries(old))if(k.includes(':lu:')&&Array.isArray(v)){const m=new Map([...(D.locks[k]||[]),...v].map(x=>[x[0],x]));D.locks[k]=[...m.values()].sort((a,b)=>a[0]-b[0]).filter((x,i,a)=>!i||x[1]!==a[i-1][1]).slice(-60)}ls.set('dnba_locks',D.locks);ls.set(syncAtKey(),up);
       const m=fl.mode?.stringValue;if(m&&m!==cfg.mode){cfg.mode=m;ls.set('dnba_cfg',{league:cfg.league,user:cfg.user,mode:m});const sel=$('cfgMode');if(sel)sel.value=m}
       return true}
   }catch(e){console.warn('sync pull failed',e);D.syncOk=false}
@@ -784,7 +809,7 @@ async function tick(force){
   if(busy)return;busy=true;setStatus('busy','Updating…');
   try{
     if(force||!slowT||Date.now()-slowT>15*60e3)await loadSlow();
-    await Promise.all([loadFast(),syncPull()]);renderAll();
+    await Promise.all([loadFast(),syncPull(),loadLineupFile()]);try{recordLineups()}catch(e){console.warn(e)}renderAll();
     setStatus('',`Live · updated ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}`);updSync();
   }catch(e){console.error(e);setStatus('err','Update failed, retrying: '+e.message)}
   busy=false;
