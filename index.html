@@ -80,6 +80,11 @@ button.chip:hover{border-color:var(--mute)}
  .status{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:2px}.status #upd{order:0;flex:1 1 calc(100% - 20px);min-width:0}.status .dot{flex:none}
  header button{min-height:32px;padding:4px 10px;font-size:13px;border-radius:8px}.top{gap:8px}h1{font-size:26px}.sub{font-size:13px}
  .sumg{grid-template-columns:auto minmax(0,1fr)!important;gap:12px}.sumg .big{font-size:44px}.sumt{font-size:13px;color:var(--mute);margin-top:2px}.sums .big{font-size:26px;white-space:nowrap}.sums .big span{font-size:14px!important}.sums .mute{font-size:12px}
+ .mrow:not(.mhead){grid-template-columns:minmax(0,1fr) auto auto minmax(0,1fr)!important;grid-template-areas:'na s s nb' 'a a b b'!important;border-bottom-width:8px!important}
+ .mrow:not(.mhead) .mslot,.mrow:not(.mhead) .mnum{background:var(--chip);padding:5px 10px!important}.mrow:not(.mhead) .mslot{gap:6px}.mslot b{font-size:14px}.mslot span{font-size:12px}
+ .mnum{flex-wrap:nowrap!important;gap:3px!important;align-items:baseline!important}.mnum.me{justify-content:flex-start!important}.mnum.opp{justify-content:flex-end!important}.mnum b{font-size:15px!important}.mnum i{font-size:12px!important;margin:0 0 0 6px!important;color:var(--mute)}.mnum span{font-size:10px}
+ .mc .call.lock{display:none}.mn .inj{display:block;font-size:11px;margin-top:1px}.mn b{font-size:14px!important}.mc{padding:6px 10px 8px!important}.mchips{margin:5px 0 0!important}
+ .mhead .kpis div:nth-child(2){display:none}.mhead .kpis div b{font-size:15px!important}.mhead h3{font-size:15px}.mrow.mhead .mc{padding:8px 10px!important}
  .mrow.mhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:none}.mhead .mslot{display:none}.mrow.mhead .mc{grid-column:auto!important;grid-area:auto!important}
  .mhead .kpis{gap:2px 0;margin-top:4px;flex-direction:column}.mhead .kpis div{display:flex;gap:6px;align-items:baseline}.mc.opp.mhead .kpis div,.mhead .mc.opp .kpis div{justify-content:flex-end}
  .mhead .kpis div b{display:inline;font-size:17px}.mhead .kpis div span{font-size:12px}
