@@ -337,7 +337,7 @@ function bindPicks(el){el.querySelectorAll('[data-pick]').forEach(b=>b.onclick=(
   const k=D.week+':'+b.dataset.pick;const on=b.getAttribute('aria-pressed')==='true';
   if(on){const auto=lockedGame(b.dataset.pick,D.me.roster_id,false);if(auto&&auto.g.gid===b.dataset.gid)D.locks[k]='none';else delete D.locks[k]}
   else D.locks[k]=b.dataset.gid;
-  ls.set('dnba_locks',D.locks);renderMatchup();renderLineup()})}
+  ls.set('dnba_locks',D.locks);syncPush();renderMatchup();renderLineup()})}
 
 /* ---------- views ---------- */
 function myMatch(){const mine=D.matchups.find(m=>m.roster_id===D.me.roster_id);const opp=mine&&D.matchups.find(m=>m.matchup_id===mine.matchup_id&&m.roster_id!==mine.roster_id);return{mine,opp}}
@@ -612,13 +612,38 @@ function renderAll(){
 function route(){const v=(location.hash||'#matchup').slice(1);document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+v));document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));if(v==='trades'&&D.me)renderTrades()}
 addEventListener('hashchange',route);route();
 const setStatus=(c,t)=>{$('dot').className='dot '+c;$('upd').textContent=t};
+/* ---------- cloud sync of locks and outlook (Firebase Firestore REST, one doc per league+manager) ---------- */
+const FB={apiKey:'',projectId:''};
+const fbOn=()=>!!(FB.apiKey&&FB.projectId&&cfg.user);
+const fbUrl=()=>`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/dashboard/${encodeURIComponent(cfg.league+'_'+cfg.user)}?key=${FB.apiKey}`;
+const syncAtKey=()=>'dnba_sync_at_'+cfg.league+'_'+cfg.user;D.syncOk=null;
+function pruneLocks(){if(!D.week)return;for(const k of Object.keys(D.locks)){if(+k.split(':')[0]<D.week-1)delete D.locks[k]}}
+async function syncPull(){
+  if(!fbOn())return false;
+  try{const r=await fetch(fbUrl(),{cache:'no-store'});
+    if(r.status===404){D.syncOk=true;if(Object.keys(D.locks).length)await syncPush();return false}
+    if(!r.ok)throw new Error(r.status);const j=await r.json();const fl=j.fields||{};
+    const up=+(fl.updated?.integerValue||0);D.syncOk=true;
+    if(up>ls.get(syncAtKey(),0)){D.locks=JSON.parse(fl.locks?.stringValue||'{}');ls.set('dnba_locks',D.locks);ls.set(syncAtKey(),up);
+      const m=fl.mode?.stringValue;if(m&&m!==cfg.mode){cfg.mode=m;ls.set('dnba_cfg',{league:cfg.league,user:cfg.user,mode:m});const sel=$('cfgMode');if(sel)sel.value=m}
+      return true}
+  }catch(e){console.warn('sync pull failed',e);D.syncOk=false}
+  return false;
+}
+async function syncPush(){
+  if(!fbOn())return;pruneLocks();const t=Date.now();ls.set(syncAtKey(),t);
+  try{const r=await fetch(fbUrl(),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{locks:{stringValue:JSON.stringify(D.locks)},mode:{stringValue:String(cfg.mode)},updated:{integerValue:String(t)}}})});
+    if(!r.ok)throw new Error(r.status);D.syncOk=true}catch(e){console.warn('sync push failed',e);D.syncOk=false}
+  updSync();
+}
+function updSync(){const el=$('upd');if(!el||!fbOn())return;el.textContent=el.textContent.replace(/ · (synced|sync offline)$/,'')+(D.syncOk?' · synced':D.syncOk===false?' · sync offline':'')}
 let busy=false;
 async function tick(force){
   if(busy)return;busy=true;setStatus('busy','Updating…');
   try{
     if(force||!slowT||Date.now()-slowT>15*60e3)await loadSlow();
-    await loadFast();renderAll();
-    setStatus('',`Live · updated ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}`);
+    await Promise.all([loadFast(),syncPull()]);renderAll();
+    setStatus('',`Live · updated ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}`);updSync();
   }catch(e){console.error(e);setStatus('err','Update failed, retrying: '+e.message)}
   busy=false;
 }
@@ -626,7 +651,7 @@ $('refresh').onclick=()=>tick(true);
 ['faq','fapos','fasort','fahealthy'].forEach(i=>$(i).addEventListener('input',()=>D.me&&renderFA()));
 $('cfgLeague').value=cfg.league;$('cfgMode').value=cfg.mode;
 $('cfgLink').onclick=async()=>{const u=D.userById?.[$('cfgUser').value];const url=location.origin+location.pathname+'?team='+encodeURIComponent(u?.display_name||$('cfgUser').value)+(cfg.league!==DEF.league?'&league='+encodeURIComponent(cfg.league):'');$('cfgLinkTxt').textContent=url;try{await navigator.clipboard.writeText(url);$('cfgLinkTxt').textContent='Copied: '+url}catch(e){}};
-$('cfgSave').onclick=()=>{const lg=$('cfgLeague').value.trim();ls.set('dnba_cfg',{league:lg,user:lg===cfg.league?$('cfgUser').value:'',mode:$('cfgMode').value});if(lg!==cfg.league||$('cfgUser').value!==cfg.user){ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}location.href=location.pathname+location.hash};
+$('cfgSave').onclick=async()=>{if($('cfgMode').value!==cfg.mode){cfg.mode=$('cfgMode').value;await syncPush()}const lg=$('cfgLeague').value.trim();ls.set('dnba_cfg',{league:lg,user:lg===cfg.league?$('cfgUser').value:'',mode:$('cfgMode').value});if(lg!==cfg.league||$('cfgUser').value!==cfg.user){ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}location.href=location.pathname+location.hash};
 tick(true);setInterval(()=>{if(!document.hidden)tick(false)},60e3);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-fastT>60e3)tick(false)});
 }
