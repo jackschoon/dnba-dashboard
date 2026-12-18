@@ -91,7 +91,7 @@ button.chip:hover{border-color:var(--mute)}
  .tpm .inj{display:block;white-space:nowrap}label.tpl .tpm .inj::before{content:none}.tpv{width:46px}label.tpl{gap:8px}
  .mtable .mrow2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto repeat(5,auto);column-gap:6px;padding:0;border:0}.mtable .mrow2>.pc{grid-row:2/span 5}.mtable .mrow2>.pc:first-child{grid-column:1}.mtable .mrow2>.pc.opp,.mtable .mrow2>div:last-child{grid-column:2}.mtable .mrow2>.mslot{grid-row:1;grid-column:1/-1;flex-direction:row;gap:8px;padding:4px;margin-bottom:6px;background:var(--chip)}
  .pc .pch{padding:6px 8px 4px}.pc .pch>b{font-size:14px}.pc .pcm,.pc .pch .inj{font-size:11px}.pc .pct{padding:8px;gap:4px}.pc .pco b{font-size:13px}.pc .pco span{font-size:11px}.pc .pcs b{font-size:19px}.pc .pcs span{font-size:11px}
- .pc .mchips{padding:0 6px!important;margin:6px 0!important;gap:3px}.pc .pcn{padding:6px 8px 8px;font-size:11px}.pc .pcn small{font-size:11px}.pc .call{padding:0 8px 8px;font-size:12px}
+ .pc .mchips{padding:0 6px!important;margin:6px 0!important;gap:4px;grid-template-columns:1fr 1fr!important}.pc .pcn{padding:6px 8px 8px;font-size:11px}.pc .pcn small{font-size:11px}.pc .call{padding:0 8px 8px;font-size:12px}
  .mrow.mhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:none}.mhead .mslot{display:none}.mrow.mhead .mc{grid-column:auto!important;grid-area:auto!important}
  .mhead .kpis{gap:2px 0;margin-top:4px;flex-direction:column}.mhead .kpis div{display:flex;gap:6px;align-items:baseline}.mc.opp.mhead .kpis div,.mhead .mc.opp .kpis div{justify-content:flex-end}
  .mhead .kpis div b{display:inline;font-size:17px}.mhead .kpis div span{font-size:12px}
@@ -114,7 +114,7 @@ label.tpl{gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}label.tpl
 .pch{padding:8px 12px 6px}.pch>b{font-family:"Inter Tight";font-size:17px}.pcm{font-size:12px;color:var(--mute)}.pch .inj{display:block;font-size:12px}
 .pct{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:10px 12px;background:var(--chip)}.pc.opp .pct{flex-direction:row-reverse}
 .pco,.pcs{display:flex;flex-direction:column;gap:2px;min-width:0}.pco b{font-weight:600}.pco span{font-size:13px;color:var(--mute)}
-.pcs{text-align:right;align-items:flex-end;font-variant-numeric:tabular-nums}.pc.opp .pcs{text-align:left;align-items:flex-start}.pcs b{font-family:"Inter Tight";font-size:24px;line-height:1}.pcs span{font-size:13px;color:var(--mute)}.lki{font-size:12px;line-height:1}
+.pcs{text-align:right;align-items:flex-end;font-variant-numeric:tabular-nums}.pc.opp .pcs{text-align:left;align-items:flex-start}.pcs b{font-family:"Inter Tight";font-size:24px;line-height:1}.pcs span{font-size:13px;color:var(--mute)}.pcs b{display:inline-flex;align-items:center;gap:5px}.lki{width:.6em;height:.6em;color:var(--good);flex:none}.pc .mchips{display:grid!important;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:4px}.pc .mchips .chip{display:flex;align-items:center;justify-content:center;text-align:center;margin:0;min-height:30px;box-sizing:border-box}
 .pc .mchips{padding:4px 10px;margin:6px 0}
 .pcn{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 12px 10px;border-top:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}.pcn>span:nth-child(even){text-align:right}.pcn small{display:block;color:var(--mute);font-size:12px}
 .pc.opp .pcn>span:nth-child(odd){text-align:right;order:2}.pc.opp .pcn>span:nth-child(even){text-align:left;order:1}.pc.opp .pcn>span:nth-child(3){order:4}.pc.opp .pcn>span:nth-child(4){order:3}
@@ -461,7 +461,7 @@ function renderMatchup(){
   const cell=(r,isMe)=>{const side=isMe?'':'opp';if(!r||!r.id)return `<div class="pc ${side}"><div class="pch"><span class="mute">Empty</span></div></div>`;
     const w=r.w||{list:[],rem:[]};const team=D.players[r.id]?.t||'';const cg=r.locked?.g||w.live||w.last||null;const ng=w.rem[0]||null;
     const pos=esc((D.players[r.id]?.pos||[]).join(' '));
-    const top=cg?`<div class="pco"><b>${vsTxt(cg.opp)}</b><span>${esc(result(cg,team))}</span></div><div class="pcs">${r.locked?'<span class="lki" title="Locked">🔒</span>':''}<b>${cg.status==='complete'&&!cg.played?'DNP':f1(cg.actual??0)}</b><span>${f1(cg.mean)}</span></div>`
+    const top=cg?`<div class="pco"><b>${vsTxt(cg.opp)}</b><span>${esc(result(cg,team))}</span></div><div class="pcs"><b>${r.locked?'<svg class="lki" viewBox="0 0 16 16" aria-label="Locked"><title>Locked</title><path fill="currentColor" d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h.5Zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0v2Z"/></svg>':''}${cg.status==='complete'&&!cg.played?'DNP':f1(cg.actual??0)}</b><span>${f1(cg.mean)}</span></div>`
       :`<div class="pco"><b class="mute">No game yet</b></div><div class="pcs"><b>-</b></div>`;
     const G=ng&&D.games[ng.gid];
     const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(whenTxt(G,ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
