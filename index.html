@@ -193,7 +193,10 @@ async function loadSlow(){
     getJ(`/stats/nba/${D.season}?season_type=regular`),getJ(`/projections/nba/${D.season}?season_type=regular`),
     getJ(`/projections/nba/${D.season}/${D.week}?season_type=regular`),getJ(`/projections/nba/${D.season}/${D.week+1}?season_type=regular`).catch(()=>[]),
     getJ(`/schedule/nba/regular/${D.season}`),getJ('/v1/players/nba/trending/add?lookback_hours=24&limit=200'),loadPlayers()]);
-  D.league=league;D.scoring=league.scoring_settings;D.users=users;D.sched=sched;
+  D.league=league;D.scoring=league.scoring_settings;D.users=users;
+  if(teamParam&&!D.teamResolved){D.teamResolved=1;const t=teamParam.toLowerCase();const u=D.users.find(u=>u.user_id===teamParam||(u.display_name||'').toLowerCase()===t||(u.metadata?.team_name||'').toLowerCase()===t);
+    if(u&&u.user_id!==cfg.user){cfg.user=u.user_id;ls.set('dnba_cfg',{league:cfg.league,user:cfg.user,mode:cfg.mode});ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}}
+D.sched=sched;
   D.slots=league.roster_positions.filter(x=>x!=='BN');
   D.adds={};for(const a of adds)D.adds[a.player_id]=a.count;
   D.sStats={};for(const e of sStats){D.sStats[e.player_id]=e.stats;mergeMeta(e)}
@@ -224,8 +227,6 @@ function build(){
   for(const r of D.rosters){for(const p of r.players||[]){D.rostered[p]=r.roster_id}}
   D.userById={};for(const u of D.users)D.userById[u.user_id]=u;
   D.teamName=rid=>{const r=D.rosters.find(x=>x.roster_id===rid);const u=r&&D.userById[r.owner_id];return u?(u.metadata?.team_name||u.display_name):'Team '+rid};
-  if(teamParam&&!D.teamResolved){D.teamResolved=1;const t=teamParam.toLowerCase();const u=D.users.find(u=>u.user_id===teamParam||(u.display_name||'').toLowerCase()===t||(u.metadata?.team_name||'').toLowerCase()===t);
-    if(u&&u.user_id!==cfg.user){cfg.user=u.user_id;ls.set('dnba_cfg',{league:cfg.league,user:cfg.user,mode:cfg.mode});ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}}
   D.me=D.rosters.find(r=>r.owner_id===cfg.user||(r.co_owners||[]).includes(cfg.user))||D.rosters.find(r=>r.owner_id);
   {const sel=$('cfgUser');if(sel&&!sel.options.length){sel.innerHTML=D.rosters.filter(r=>r.owner_id).map(r=>{const u=D.userById[r.owner_id];return `<option value="${esc(r.owner_id)}"${r===D.me?' selected':''}>${esc(D.teamName(r.roster_id))} (${esc(u?.display_name||'')})</option>`}).join('')}}
   // recent form: last-two-weeks games
@@ -613,7 +614,7 @@ function route(){const v=(location.hash||'#matchup').slice(1);document.querySele
 addEventListener('hashchange',route);route();
 const setStatus=(c,t)=>{$('dot').className='dot '+c;$('upd').textContent=t};
 /* ---------- cloud sync of locks and outlook (Firebase Firestore REST, one doc per league+manager) ---------- */
-const FB={apiKey:'',projectId:''};
+const FB={apiKey:'AIzaSyAZADI7t75SagEGLnD1BvqD13_hSwVEd1s',projectId:'dnba-dashboard'};
 const fbOn=()=>!!(FB.apiKey&&FB.projectId&&cfg.user);
 const fbUrl=()=>`https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/dashboard/${encodeURIComponent(cfg.league+'_'+cfg.user)}?key=${FB.apiKey}`;
 const syncAtKey=()=>'dnba_sync_at_'+cfg.league+'_'+cfg.user;D.syncOk=null;
