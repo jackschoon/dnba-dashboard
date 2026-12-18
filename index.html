@@ -324,7 +324,7 @@ function sideProjection(m){
   let cur=0,ev=0,v=0;const rows=[];
   m.starters.forEach((id,i)=>{if(id==='0'){rows.push({slot:D.slots[i],id:null});return}
     const mine=m.roster_id===D.me.roster_id;const locked=lockedGame(id,m.roster_id,true);const pts=counted(id,locked);
-    const s=starterEV(id,locked);if(locked)cur+=pts;ev+=s.ev;
+    const s=starterEV(id,locked);const w0=D.wk[id];const final=locked||(w0&&!w0.rem.length&&!w0.live&&w0.last);if(final)cur+=pts;ev+=s.ev;
     const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
     rows.push({slot:D.slots[i],id,pts,s,w,locked,mine})});
   return{cur,ev,sd:Math.sqrt(v),rows};
@@ -344,7 +344,7 @@ function renderMatchup(){
     <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div>chance you win this week</div></div>
     <div class="n" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final, ${esc(D.teamName(mine.roster_id))} vs ${esc(opp?D.teamName(opp.roster_id):'bye')}</div></div>
    </div><div class="bar"><i style="width:${pct}%"></i></div>
-   <p class="mute">Projected finals assume both sides lock smartly. Sleeper doesn't share locks publicly, so click the locked games on both sides, yours and your opponent's, to match the app. “Locked in” adds up locked games only, like Sleeper's current score. “Latest” is the score that counts right now if you lock nothing else. Click a finished game to mark it as locked (this page only; it doesn't change Sleeper). Click it again to clear.</p></div>
+   <p class="mute">Projected finals assume both sides lock smartly. Sleeper doesn't share locks publicly, so click the locked games on both sides, yours and your opponent's, to match the app. “Locked in” adds up locked games, plus the last game of anyone with no games left this week (Sleeper counts that automatically), like Sleeper's current score. “Latest” is the score that counts right now if you lock nothing else. Click a finished game to mark it as locked (this page only; it doesn't change Sleeper). Click it again to clear.</p></div>
    <div class="vs">${side('You: '+D.teamName(mine.roster_id),A,true)}${opp?side('Opponent: '+D.teamName(opp.roster_id),B,false):''}</div>`;
   bindPicks(el);
 }
