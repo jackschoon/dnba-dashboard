@@ -87,7 +87,7 @@ label.ck input{min-height:0;width:18px;height:18px}
 <header><div class="wrap">
   <div class="top">
     <div><h1 id="title">DNBA control room</h1><div class="sub" id="subtitle">Loading live data from Sleeper…</div></div>
-    <div class="status"><span class="dot busy" id="dot"></span><span id="upd">Connecting</span><button id="refresh">Refresh now</button></div>
+    <div class="status"><span class="dot busy" id="dot"></span><span id="upd">Connecting</span><button id="refresh">Refresh now</button><button id="authBtn" class="hide">Sign in</button></div>
   </div>
   <nav id="nav">
     <a href="#matchup" data-v="matchup">Matchup</a>
@@ -134,6 +134,8 @@ label.ck input{min-height:0;width:18px;height:18px}
     <div class="row"><label for="cfgMode" style="width:120px">Team outlook</label>
       <select id="cfgMode"><option value="0">Win now</option><option value="0.5">Balanced</option><option value="1">Rebuild (dynasty)</option></select></div>
     <div class="row"><button class="pri" id="cfgSave">Save and reload</button></div>
+    <h3 style="margin-top:18px">Editing and sync</h3>
+    <p class="mute" id="authInfo">Anyone with the link can view a team. Only its owner, signed in with Google, can save locks and the outlook for it. The first person to sign in and save for a team becomes its owner.</p>
     <h3 style="margin-top:18px">How the numbers work</h3>
     <ul class="mute">
       <li><b>FP/G</b> is fantasy points per game in your league's scoring (pts 0.5, 3PM 0.5, reb 1, ast 1, stl 2, blk 2, TO −1, DD/TD +2, 40/50-pt bonus +2, tech/flagrant −2).</li>
@@ -632,12 +634,24 @@ async function syncPull(){
   return false;
 }
 async function syncPush(){
-  if(!fbOn())return;pruneLocks();const t=Date.now();ls.set(syncAtKey(),t);
-  try{const r=await fetch(fbUrl(),{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:{locks:{stringValue:JSON.stringify(D.locks)},mode:{stringValue:String(cfg.mode)},updated:{integerValue:String(t)}}})});
-    if(!r.ok)throw new Error(r.status);D.syncOk=true}catch(e){console.warn('sync push failed',e);D.syncOk=false}
+  if(!fbOn())return;pruneLocks();
+  if(!D.fbUser){D.syncMode='signin';updSync();return}
+  const t=Date.now();
+  try{const tok=await window.fbAuth.token();
+    const r=await fetch(fbUrl(),{method:'PATCH',headers:{'Content-Type':'application/json',Authorization:'Bearer '+tok},body:JSON.stringify({fields:{locks:{stringValue:JSON.stringify(D.locks)},mode:{stringValue:String(cfg.mode)},updated:{integerValue:String(t)},owner:{stringValue:D.fbUser.uid}}})});
+    if(r.status===403){D.syncMode='notowner';D.syncOk=true}
+    else if(!r.ok)throw new Error(r.status);
+    else{D.syncMode='owner';D.syncOk=true;ls.set(syncAtKey(),t)}
+  }catch(e){console.warn('sync push failed',e);D.syncOk=false}
   updSync();
 }
-function updSync(){const el=$('upd');if(!el||!fbOn())return;el.textContent=el.textContent.replace(/ · (synced|sync offline)$/,'')+(D.syncOk?' · synced':D.syncOk===false?' · sync offline':'')}
+const SYNC_TXT={owner:' · synced',signin:' · view only, sign in to save',notowner:' · view only (not your team)'};
+function updSync(){const el=$('upd');if(!el||!fbOn())return;el.textContent=el.textContent.replace(/ · (synced|sync offline|view only.*)$/,'')+(D.syncOk===false?' · sync offline':SYNC_TXT[D.syncMode]||(D.syncOk?' · synced':''))}
+addEventListener('fbuser',async e=>{D.fbUser=e.detail;const b=$('authBtn');b.classList.remove('hide');
+  b.textContent=D.fbUser?'Sign out':'Sign in to edit';b.title=D.fbUser?('Signed in as '+(D.fbUser.name||'')):'Sign in with Google to save your locks';
+  $('authInfo').textContent=D.fbUser?`Signed in as ${D.fbUser.name||'you'}. You can save locks and the outlook for your own team; other teams are view only. Anyone with the link can view.`:'Anyone with the link can view a team. Only its owner, signed in with Google, can save locks and the outlook for it. The first person to sign in and save for a team becomes its owner.';
+  if(D.fbUser){D.syncMode=null;if(D.me){await syncPull();await syncPush()}}else{D.syncMode='signin'}updSync()});
+$('authBtn').onclick=async()=>{try{if(D.fbUser)await window.fbAuth.signOut();else await window.fbAuth.signIn()}catch(e){console.warn(e);const u=$('upd');u.textContent='Sign-in failed: '+(e.code||e.message)}};
 let busy=false;
 async function tick(force){
   if(busy)return;busy=true;setStatus('busy','Updating…');
@@ -656,6 +670,13 @@ $('cfgSave').onclick=async()=>{if($('cfgMode').value!==cfg.mode){cfg.mode=$('cfg
 tick(true);setInterval(()=>{if(!document.hidden)tick(false)},60e3);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-fastT>60e3)tick(false)});
 }
+</script>
+<script type="module">
+import {initializeApp,getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut} from './fb-auth.js';
+const app=initializeApp({apiKey:'AIzaSyAZADI7t75SagEGLnD1BvqD13_hSwVEd1s',authDomain:'dnba-dashboard.firebaseapp.com',projectId:'dnba-dashboard'});
+const auth=getAuth(app);
+window.fbAuth={signIn:()=>signInWithPopup(auth,new GoogleAuthProvider()),signOut:()=>signOut(auth),token:async()=>auth.currentUser?auth.currentUser.getIdToken():null};
+onAuthStateChanged(auth,u=>dispatchEvent(new CustomEvent('fbuser',{detail:u?{uid:u.uid,name:u.displayName||u.email}:null})));
 </script>
 </body>
 </html>
