@@ -89,6 +89,9 @@ button.chip:hover{border-color:var(--mute)}
  .mrow>.mc:not(.opp){border-right:1px solid var(--line)}.mrow:not(.mhead) .mslot,.mrow:not(.mhead) .mnum{border-bottom:1px solid var(--line)}
  .mrow.mhead .mc:first-child{border-right:1px solid var(--line)}
  .tpm .inj{display:block;white-space:nowrap}label.tpl .tpm .inj::before{content:none}.tpv{width:46px}label.tpl{gap:8px}
+ .mtable .mrow2{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'s s' 'a b';gap:6px;padding:0;border:0}.mrow2>.pc:first-child{grid-area:a}.mrow2>.pc.opp,.mrow2>div:last-child{grid-area:b}.mrow2 .mslot{grid-area:s;flex-direction:row;gap:8px;padding:4px;background:var(--chip)}
+ .pc .pch{padding:6px 8px 4px}.pc .pch>b{font-size:14px}.pc .pcm,.pc .pch .inj{font-size:11px}.pc .pct{padding:8px;gap:4px}.pc .pco b{font-size:13px}.pc .pco span{font-size:11px}.pc .pcs b{font-size:19px}.pc .pcs span{font-size:11px}
+ .pc .mchips{padding:0 6px!important;margin:6px 0!important;gap:3px}.pc .pcn{padding:6px 8px 8px;font-size:11px}.pc .pcn small{font-size:11px}.pc .call{padding:0 8px 8px;font-size:12px}
  .mrow.mhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:none}.mhead .mslot{display:none}.mrow.mhead .mc{grid-column:auto!important;grid-area:auto!important}
  .mhead .kpis{gap:2px 0;margin-top:4px;flex-direction:column}.mhead .kpis div{display:flex;gap:6px;align-items:baseline}.mc.opp.mhead .kpis div,.mhead .mc.opp .kpis div{justify-content:flex-end}
  .mhead .kpis div b{display:inline;font-size:17px}.mhead .kpis div span{font-size:12px}
@@ -105,6 +108,17 @@ th.lgsk{cursor:pointer;user-select:none;white-space:nowrap}th.lgsk:hover,th.lgsk
 label.tpl{gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}label.tpl:last-child{border-bottom:0}
 .tpn{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.tpnm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tpm{font-size:12px;color:var(--mute)}.tpm .inj{font-size:12px}.tpm .inj::before{content:"· ";color:var(--mute);font-weight:400}
 .tpv{flex:none;width:52px;text-align:right;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}.tpv b{font-size:15px}.tpv span{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}.tpv:last-child b{color:var(--ink)}.tpv:not(:last-child) b{font-weight:500;color:var(--mute)}
+.mhead{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr)}
+.mrow2{display:grid;grid-template-columns:minmax(0,1fr) 64px minmax(0,1fr);gap:8px;padding:10px;border-bottom:1px solid var(--line)}.mrow2:last-child{border-bottom:0}.mrow2 .mslot{background:none;border-radius:10px}
+.pc{border:1px solid var(--line);border-radius:12px;overflow:hidden;min-width:0}.pc.opp{text-align:right}
+.pch{padding:8px 12px 6px}.pch>b{font-family:"Inter Tight";font-size:17px}.pcm{font-size:12px;color:var(--mute)}.pch .inj{display:block;font-size:12px}
+.pct{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:10px 12px;background:var(--chip)}.pc.opp .pct{flex-direction:row-reverse}
+.pco,.pcs{display:flex;flex-direction:column;gap:2px;min-width:0}.pco b{font-weight:600}.pco span{font-size:13px;color:var(--mute)}
+.pcs{text-align:right;align-items:flex-end;font-variant-numeric:tabular-nums}.pc.opp .pcs{text-align:left;align-items:flex-start}.pcs b{font-family:"Inter Tight";font-size:24px;line-height:1}.pcs span{font-size:13px;color:var(--mute)}.lki{font-size:12px;line-height:1}
+.pc .mchips{padding:4px 10px;margin:6px 0}
+.pcn{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:8px 12px 10px;border-top:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}.pcn>span:nth-child(even){text-align:right}.pcn small{display:block;color:var(--mute);font-size:12px}
+.pc.opp .pcn>span:nth-child(odd){text-align:right;order:2}.pc.opp .pcn>span:nth-child(even){text-align:left;order:1}.pc.opp .pcn>span:nth-child(3){order:4}.pc.opp .pcn>span:nth-child(4){order:3}
+.pc .call{padding:0 12px 10px}.pc.opp .mchips{justify-content:flex-end}.pcn>span{font-size:inherit!important}
 .lgc{display:none}tr.cut td{border-bottom:2px dashed var(--red)}
 @media(max-width:600px){.lgt{display:none}.lgc{display:grid;gap:8px;margin-top:12px}
 .lgi{background:var(--chip);border-radius:10px;padding:10px 12px;border-left:4px solid transparent}.lgi.mine{border-left-color:var(--red);background:light-dark(#fff3f2,#2b1c1b)}
@@ -415,22 +429,34 @@ function renderMatchup(){
   const sd=Math.sqrt(A.sd**2+B.sd**2)||1;const wp=Phi((A.ev-B.ev)/sd);
   const pct=Math.round(wp*100);
   const kp=(P,al)=>`<div class="kpis" style="justify-content:${al}"><div><b>${f1(P.cur)}</b><span>Locked in</span></div><div><b>${f1(P.ev)}</b><span>Projected</span></div><div><b>${f1(P.slp)}</b><span>Sleeper-style</span></div></div>`;
-  const cell=(r,isMe)=>{if(!r||!r.id)return `<div class="mc ${isMe?'':'opp'}"><span class="mute">Empty</span></div>`;
-    return `<div class="mc ${isMe?'':'opp'}"><div class="mn"><b>${nm(r.id)}</b>${injTxt(r.id)}</div><div class="mchips">${chips(r.w,r.id,r.locked?.g.gid)}</div>
-    ${isMe&&r.s.call?`<div class="call ${r.s.cls||''}">${esc(r.s.call)}</div>`:''}</div>`};
-  const nums=(r,isMe)=>`<div class="mnum ${isMe?'me':'opp'}">${r&&r.id?`<b>${f1(r.s.ev)}</b><span>proj</span><i>${f1(r.pts)}</i><span>latest</span>`:''}</div>`;
+  const dl=d=>new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'numeric',day:'numeric'});
+  const short=id=>{const n=D.players[id]?.n||id;const i=n.indexOf(' ');return esc(i>0?n[0]+'. '+n.slice(i+1):n)};
+  const vsTxt=o=>o?(o[0]==='@'?'@ '+esc(o.slice(1)):'vs '+esc(o)):'';
+  const result=(g,team)=>{const G=D.games[g.gid];if(!G||!G.home||G.home.points==null)return'';const me=G.home.team===team?G.home:G.away,th=G.home.team===team?G.away:G.home;
+    if(g.status==='in_progress')return `Live ${me.points}-${th.points}`;return `${me.points>th.points?'W':me.points<th.points?'L':'T'} ${me.points}-${th.points}`};
+  const cell=(r,isMe)=>{const side=isMe?'':'opp';if(!r||!r.id)return `<div class="pc ${side}"><div class="pch"><span class="mute">Empty</span></div></div>`;
+    const w=r.w||{list:[],rem:[]};const team=D.players[r.id]?.t||'';const cg=r.locked?.g||w.live||w.last||null;const ng=w.rem[0]||null;
+    const pos=esc((D.players[r.id]?.pos||[]).join(' '));
+    const top=cg?`<div class="pco"><b>${vsTxt(cg.opp)}</b><span>${esc(result(cg,team))}</span></div><div class="pcs">${r.locked?'<span class="lki" title="Locked">🔒</span>':''}<b>${cg.status==='complete'&&!cg.played?'DNP':f1(cg.actual??0)}</b><span>${f1(cg.mean)}</span></div>`
+      :`<div class="pco"><b class="mute">No game yet</b></div><div class="pcs"><b>-</b></div>`;
+    const G=ng&&D.games[ng.gid];
+    const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(dl(ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
+      :`<div class="pcn"><span class="mute">No games left</span><span></span></div>`;
+    return `<div class="pc ${side}"><div class="pch"><b>${short(r.id)}</b><div class="pcm">${pos} · ${esc(team)} · proj ${f1(r.s.ev)}</div>${injTxt(r.id)}</div>
+    <div class="pct">${top}</div><div class="mchips">${chips(w,r.id,r.locked?.g.gid)}</div>${nxt}
+    ${isMe&&r.s.call&&r.s.cls!=='lock'?`<div class="call ${r.s.cls||''}">${esc(r.s.call)}</div>`:''}</div>`};
   const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:0)-(b?.id?b.s.ev:0);
-    return `<div class="mrow">${cell(a,true)}${nums(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?nums(b,false)+cell(b,false):'<div></div><div class="mc opp"></div>'}</div>`}).join('');
+    return `<div class="mrow2">${cell(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?cell(b,false):'<div></div>'}</div>`}).join('');
   el.innerHTML=`<div class="card"><div class="mute">Week ${D.week} · Lock-in matchup</div>
    <div class="grid sumg" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-top:6px">
     <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div class="sumt">chance you win this week</div></div>
     <div class="n sums" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final</div></div>
    </div><div class="bar"><i style="width:${pct}%"></i></div></div>
    <div class="card mtable">
-    <div class="mrow mhead"><div class="mc" style="grid-column:span 2"><h3>${esc(D.teamName(mine.roster_id))}</h3>${kp(A,'flex-start')}</div><div class="mslot"><span class="mute">Slot</span><span class="mute">Edge</span></div><div class="mc opp" style="grid-column:span 2"><h3>${esc(opp?D.teamName(opp.roster_id):'Bye')}</h3>${opp?kp(B,'flex-end'):''}</div></div>
+    <div class="mrow mhead"><div class="mc"><h3>${esc(D.teamName(mine.roster_id))}</h3>${kp(A,'flex-start')}</div><div class="mslot"><span class="mute">Slot</span><span class="mute">Edge</span></div><div class="mc opp"><h3>${esc(opp?D.teamName(opp.roster_id):'Bye')}</h3>${opp?kp(B,'flex-end'):''}</div></div>
     ${rowsHtml}
    </div>
-   <p class="mute">Edge is your projected score minus theirs for that slot. Projections assume both sides lock smartly, and yours follows the Lineup tab's plan. “Locked in” counts locked games plus the last game of anyone with no games left (Sleeper counts that automatically). “Latest” is what counts right now if nothing else gets locked. Sleeper doesn't share locks publicly, so click a finished game on either side to mark it locked (this page only), and click again to clear.</p>`;
+   <p class="mute">Edge is your projected score minus theirs for that slot. Projections assume both sides lock smartly, and yours follows the Lineup tab's plan. “Locked in” counts locked games plus the last game of anyone with no games left (Sleeper counts that automatically). The box under each name is the game counting right now (the locked game, or the latest one if nothing is locked), with that game's projection under the score. The bottom shows the next game and its projection. Sleeper doesn't share locks publicly, so click a finished game on either side to mark it locked (this page only), and click again to clear.</p>`;
   bindPicks(el);
 }
 
