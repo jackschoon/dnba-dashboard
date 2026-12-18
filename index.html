@@ -242,6 +242,25 @@ async function loadPlayers(){
   for(const[id,x]of Object.entries(raw)){if(!x.full_name&&!x.last_name)continue;p[id]={n:x.full_name||((x.first_name||'')+' '+(x.last_name||'')).trim(),t:x.team||null,pos:x.fantasy_positions||[x.position].filter(Boolean),inj:x.injury_status||null,age:x.age||null,exp:x.years_exp}}
   D.players=p;ls.set('dnba_players',{t:Date.now(),p});
 }
+/* Tip-off times: Sleeper's schedule has dates only. ESPN's public scoreboard has times; if the browser can't reach it,
+   fall back to times.json, which a GitHub Action refreshes from ESPN. Keyed "date|away|home" in Sleeper's team codes. */
+const ESPN_FIX={GS:'GSW',NY:'NYK',SA:'SAS',NO:'NOP',UTAH:'UTA',WSH:'WAS',BRK:'BKN',PHO:'PHX'};
+const ymdET=d=>new Date(d).toLocaleDateString('en-CA',{timeZone:'America/New_York'});
+function parseEspn(j){const out={};for(const e of j.events||[]){const c=e.competitions?.[0];if(!c)continue;const t=k=>{const x=c.competitors.find(z=>z.homeAway===k)?.team?.abbreviation||'';return ESPN_FIX[x]||x};
+  if(c.status?.type?.detail&&/TBD|Postponed/i.test(c.status.type.detail))continue;out[`${ymdET(e.date)}|${t('away')}|${t('home')}`]=e.date}return out}
+async function loadTips(){
+  if(D.tipsAt&&Date.now()-D.tipsAt<3*3600e3)return;
+  const ds=D.sched.filter(g=>g.week===D.week||g.week===D.week+1).map(g=>g.date).sort();if(!ds.length)return;
+  const r=x=>x.replaceAll('-','');let tips=null;
+  try{const res=await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${r(ds[0])}-${r(ds[ds.length-1])}&limit=500`);if(res.ok)tips=parseEspn(await res.json());if(tips&&!Object.keys(tips).length)tips=null}catch(e){}
+  if(!tips)try{const res=await fetch('./times.json?_='+Math.floor(Date.now()/3600e3));if(res.ok)tips=(await res.json()).tips||null}catch(e){}
+  if(tips){D.tips=tips;D.tipsAt=Date.now();try{renderMatchup()}catch(e){}}
+}
+const tipOf=G=>G&&D.tips?.[`${G.date}|${G.away?.team}|${G.home?.team}`];
+function whenTxt(G,date){const iso=tipOf(G);if(!iso)return new Date(date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'numeric',day:'numeric'});
+  const d=new Date(iso),now=new Date();const tm=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}).replace(' ','').toLowerCase();
+  const same=(a,b)=>a.toDateString()===b.toDateString();
+  return (same(d,now)?'Today':d.toLocaleDateString(undefined,{weekday:'short'}))+' '+tm}
 async function loadSlow(){
   const st=await getJ('/v1/state/nba');D.state=st;D.season=st.season;D.week=st.week||st.display_week;
   const[league,users,sStats,sProj,wProj,nProj,sched,adds]=await Promise.all([
@@ -252,7 +271,7 @@ async function loadSlow(){
   D.league=league;D.scoring=league.scoring_settings;D.users=users;
   if(teamParam&&!D.teamResolved){D.teamResolved=1;const t=teamParam.toLowerCase();const u=D.users.find(u=>u.user_id===teamParam||(u.display_name||'').toLowerCase()===t||(u.metadata?.team_name||'').toLowerCase()===t);
     if(u&&u.user_id!==cfg.user){cfg.user=u.user_id;ls.set('dnba_cfg',{league:cfg.league,user:cfg.user,mode:cfg.mode});ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}}
-D.sched=sched;
+D.sched=sched;loadTips();
   D.slots=league.roster_positions.filter(x=>x!=='BN');
   D.adds={};for(const a of adds)D.adds[a.player_id]=a.count;
   D.sStats={};for(const e of sStats){D.sStats[e.player_id]=e.stats;mergeMeta(e)}
@@ -445,7 +464,7 @@ function renderMatchup(){
     const top=cg?`<div class="pco"><b>${vsTxt(cg.opp)}</b><span>${esc(result(cg,team))}</span></div><div class="pcs">${r.locked?'<span class="lki" title="Locked">🔒</span>':''}<b>${cg.status==='complete'&&!cg.played?'DNP':f1(cg.actual??0)}</b><span>${f1(cg.mean)}</span></div>`
       :`<div class="pco"><b class="mute">No game yet</b></div><div class="pcs"><b>-</b></div>`;
     const G=ng&&D.games[ng.gid];
-    const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(dl(ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
+    const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(whenTxt(G,ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
       :`<div class="pcn"><span class="mute">No games left</span><span></span></div>`;
     return `<div class="pc ${side}"><div class="pch"><b>${short(r.id)}</b><div class="pcm">${pos} · ${esc(team)} · proj ${f1(r.s.ev)}</div>${injTxt(r.id)}</div>
     <div class="pct">${top}</div><div class="mchips">${chips(w,r.id,r.locked?.g.gid)}</div>${nxt}
