@@ -87,6 +87,9 @@ label.ck{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
 label.ck input{min-height:0;width:18px;height:18px}
 .hide{display:none}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+.lgsort{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px;font-size:14px}.lgsort select{margin-inline-start:6px}
+th.lgsk{cursor:pointer;user-select:none;white-space:nowrap}th.lgsk:hover,th.lgsk.on{color:var(--ink)}th.lgsk.on{text-decoration:underline 2px var(--red);text-underline-offset:4px}
+.lgs .on,.lgw.on{color:var(--red);font-weight:700}.lgs .on span{color:var(--red)}.lgb.on{color:var(--ink);font-weight:600}
 .lgc{display:none}tr.cut td{border-bottom:2px dashed var(--red)}
 @media(max-width:600px){.lgt{display:none}.lgc{display:grid;gap:8px;margin-top:12px}
 .lgi{background:var(--chip);border-radius:10px;padding:10px 12px;border-left:4px solid transparent}.lgi.mine{border-left-color:var(--red);background:light-dark(#fff3f2,#2b1c1b)}
@@ -610,18 +613,34 @@ function findIdeas(){
 function renderLeague(){
   const el=$('v-league');
   const rows=D.rosters.map(r=>{const s=r.settings;const pf=s.fpts+(s.fpts_decimal||0)/100,pa=s.fpts_against+(s.fpts_against_decimal||0)/100,pp=s.ppts+(s.ppts_decimal||0)/100;
-    return{r,w:s.wins,l:s.losses,pf,pa,pp,eff:pp?pf/pp*100:0,str:rosStrength(activeIds(r)),val:(r.players||[]).reduce((a,x)=>a+(D.m[x]?.value||0),0)}});
-  rows.sort((a,b)=>b.w-a.w||b.pf-a.pf);
+    return{r,w:s.wins,l:s.losses,pf,pa,pp,eff:pp?pf/pp*100:0,str:rosStrength(activeIds(r)),val:(r.players||[]).reduce((a,x)=>a+(D.m[x]?.value||0),0),name:D.teamName(r.roster_id)}});
+  rows.sort((a,b)=>b.w-a.w||b.pf-a.pf);rows.forEach((x,i)=>{x.seed=i+1;x.wl=(x.w+0.5*(x.r.settings.ties||0))/((x.w+x.l+(x.r.settings.ties||0))||1)});
   const maxS=Math.max(...rows.map(x=>x.str)),minS=Math.min(...rows.map(x=>x.str));
   const pct=x=>Math.round(8+92*(x.str-minS)/((maxS-minS)||1)),nPO=D.league.settings.playoff_teams||8,sRank={};
   [...rows].sort((a,b)=>b.str-a.str).forEach((x,i)=>sRank[x.r.roster_id]=i+1);
-  el.innerHTML=`<div class="card"><h2>Standings and power</h2><p class="mute">“Lineup” is each team's best starting eight by FP per game right now. “Roster value” sums dynasty value across the whole roster. Top 8 make the playoffs (week ${D.league.settings.playoff_week_start}); trade deadline is week ${D.league.settings.trade_deadline}.</p>
-  <div class="scroll lgt"><table><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">PF</th><th class="n">PA</th><th class="n">Max PF</th><th class="n">Lineup</th><th style="width:22%">Lineup strength</th><th class="n">Roster value</th></tr></thead><tbody>
-  ${rows.map((x,i)=>`<tr class="${x.r.roster_id===D.me.roster_id?'mine':''}${i===nPO-1?' cut':''}"><td>${i+1}</td><td><b>${esc(D.teamName(x.r.roster_id))}</b></td><td class="n">${x.w}-${x.l}</td><td class="n">${f1(x.pf)}</td><td class="n">${f1(x.pa)}</td><td class="n">${f1(x.pp)}</td><td class="n">${f1(x.str)}</td><td><div class="bar" style="margin:0"><i style="width:${pct(x)}%"></i></div></td><td class="n">${f1(x.val)}</td></tr>`).join('')}
+  const KEYS={seed:'Standings',name:'Team name',wl:'W-L',pf:'Points for (PF)',pa:'Points against (PA)',pp:'Max PF',str:'Lineup strength',val:'Roster value'};
+  const S=ls.get('dnba_lgsort',{k:'seed',d:'asc'});if(!KEYS[S.k])S.k='seed';
+  const sgn=S.d==='asc'?1:-1;
+  rows.sort((a,b)=>{const v=S.k==='name'?a.name.localeCompare(b.name):S.k==='seed'?a.seed-b.seed:S.k==='wl'?(a.wl-b.wl)||(b.seed-a.seed):a[S.k]-b[S.k];return sgn*v||a.seed-b.seed});
+  const std=S.k==='seed'&&S.d==='asc';
+  const dirTxt=S.k==='name'?(S.d==='asc'?'A to Z':'Z to A'):S.k==='seed'?(S.d==='asc'?'1st first':'Last first'):(S.d==='desc'?'High to low':'Low to high');
+  const th=(k,t,cls='n',st='')=>`<th class="${cls} lgsk${S.k===k?' on':''}" data-k="${k}"${st}>${t}${S.k===k?(S.d==='asc'?' ▲':' ▼'):''}</th>`;
+  const hl=k=>S.k===k?' class="on"':'';
+  el.innerHTML=`<div class="card"><h2>Standings and power</h2><p class="mute">“Lineup” is each team's best starting eight by FP per game right now. “Roster value” sums dynasty value across the whole roster. Top ${nPO} make the playoffs (week ${D.league.settings.playoff_week_start}); trade deadline is week ${D.league.settings.trade_deadline}.</p>
+  <div class="lgsort"><label>Sort by <select id="lgk">${Object.entries(KEYS).map(([k,t])=>`<option value="${k}"${S.k===k?' selected':''}>${t}</option>`).join('')}</select></label><button id="lgd" type="button">${dirTxt} ⇅</button>${std?'':'<button id="lgr" type="button">Reset</button>'}</div>
+  <div class="scroll lgt"><table><thead><tr>${th('seed','#','')}${th('name','Team','')}${th('wl','W-L')}${th('pf','PF')}${th('pa','PA')}${th('pp','Max PF')}${th('str','Lineup')}<th style="width:22%">Lineup strength</th>${th('val','Roster value')}</tr></thead><tbody>
+  ${rows.map((x,i)=>`<tr class="${x.r.roster_id===D.me.roster_id?'mine':''}${std&&i===nPO-1?' cut':''}"><td>${x.seed}</td><td><b>${esc(x.name)}</b></td><td class="n">${x.w}-${x.l}</td><td class="n">${f1(x.pf)}</td><td class="n">${f1(x.pa)}</td><td class="n">${f1(x.pp)}</td><td class="n">${f1(x.str)}</td><td><div class="bar" style="margin:0"><i style="width:${pct(x)}%"></i></div></td><td class="n">${f1(x.val)}</td></tr>`).join('')}
   </tbody></table></div>
-  <div class="lgc">${rows.map((x,i)=>`${i===nPO?'<div class="lgcut">Playoff line</div>':''}<div class="lgi${x.r.roster_id===D.me.roster_id?' mine':''}${i<nPO?' po':''}"><div class="lgh"><span class="lgr">${i+1}</span><b class="lgn">${esc(D.teamName(x.r.roster_id))}</b><span class="lgw">${x.w}-${x.l}</span></div>
-  <div class="lgs"><div><span>PF</span>${f1(x.pf)}</div><div><span>PA</span>${f1(x.pa)}</div><div><span>Max PF</span>${f1(x.pp)}</div><div><span>Value</span>${f1(x.val)}</div></div>
-  <div class="lgb"><span>Lineup ${f1(x.str)} · <em>#${sRank[x.r.roster_id]} strongest</em></span><div class="bar"><i style="width:${pct(x)}%"></i></div></div></div>`).join('')}</div></div>`;
+  <div class="lgc">${rows.map((x,i)=>`${std&&i===nPO?'<div class="lgcut">Playoff line</div>':''}<div class="lgi${x.r.roster_id===D.me.roster_id?' mine':''}${x.seed<=nPO?' po':''}"><div class="lgh"><span class="lgr" title="Standings place">${x.seed}</span><b class="lgn">${esc(x.name)}</b><span class="lgw${S.k==='wl'?' on':''}">${x.w}-${x.l}</span></div>
+  <div class="lgs"><div${hl('pf')}><span>PF</span>${f1(x.pf)}</div><div${hl('pa')}><span>PA</span>${f1(x.pa)}</div><div${hl('pp')}><span>Max PF</span>${f1(x.pp)}</div><div${hl('val')}><span>Value</span>${f1(x.val)}</div></div>
+  <div class="lgb${S.k==='str'?' on':''}"><span>Lineup ${f1(x.str)} · <em>#${sRank[x.r.roster_id]} strongest</em></span><div class="bar"><i style="width:${pct(x)}%"></i></div></div></div>`).join('')}</div>
+  ${std?'':`<p class="mute" style="margin-top:10px">The number by each team is its place in the standings. The playoff line shows when sorted by standings.</p>`}</div>`;
+  const setS=v=>{ls.set('dnba_lgsort',v);renderLeague()};
+  const defD=k=>k==='seed'||k==='name'?'asc':'desc';
+  $('lgk').onchange=e=>setS({k:e.target.value,d:defD(e.target.value)});
+  $('lgd').onclick=()=>setS({k:S.k,d:S.d==='asc'?'desc':'asc'});
+  if($('lgr'))$('lgr').onclick=()=>setS({k:'seed',d:'asc'});
+  el.querySelectorAll('th[data-k]').forEach(t=>t.onclick=()=>{const k=t.dataset.k;setS(k===S.k?{k,d:S.d==='asc'?'desc':'asc'}:{k,d:defD(k)})});
 }
 
 function renderAll(){
