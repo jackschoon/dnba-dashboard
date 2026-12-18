@@ -257,7 +257,7 @@ async function loadTips(){
   if(tips){D.tips=tips;D.tipsAt=Date.now();try{renderMatchup()}catch(e){}}
 }
 const tipOf=G=>G&&D.tips?.[`${G.date}|${G.away?.team}|${G.home?.team}`];
-function whenTxt(G,date){const iso=tipOf(G);if(!iso)return new Date(date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'numeric',day:'numeric'});
+function whenTxt(G,date){let iso=tipOf(G);if(iso&&/T\d\d:\d\dZ$/.test(iso))iso=iso.replace('Z',':00Z');if(!iso)return new Date(date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',month:'numeric',day:'numeric'});
   const d=new Date(iso),now=new Date();const tm=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}).replace(' ','').toLowerCase();
   const same=(a,b)=>a.toDateString()===b.toDateString();
   return (same(d,now)?'Today':d.toLocaleDateString(undefined,{weekday:'short'}))+' '+tm}
