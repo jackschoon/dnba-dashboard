@@ -47,7 +47,10 @@ tr.mine td{background:light-dark(#fff3f2,#2b1c1b)}
 .chip{display:inline-block;padding:2px 7px;border-radius:5px;background:var(--chip);font-size:12px;margin:1px 2px 1px 0;white-space:nowrap;font-variant-numeric:tabular-nums}
 .chip.done{background:light-dark(#dff3e7,#173823)}
 .chip.live{background:var(--red);color:#fff}
-.chip.off{opacity:.45;text-decoration:line-through}
+.chip.off{opacity:.6}
+button.chip{border:1px solid transparent;min-height:30px;padding:3px 8px;font:inherit;font-size:12px;cursor:pointer;color:inherit}
+button.chip:hover{border-color:var(--mute)}
+.chip.lk{background:var(--good);color:#fff;font-weight:700;opacity:1}
 .inj{color:var(--red);font-weight:600;font-size:12px}
 .call{font-weight:700;white-space:nowrap}
 .call.lock{color:var(--good)}.call.wait{color:var(--warn)}
@@ -122,7 +125,7 @@ label.ck input{min-height:0;width:18px;height:18px}
       <li><b>Value</b> blends this season's FP/G with Sleeper's rest-of-season projection, measured above replacement level (about the 180th best player, roughly the last man on a 14-team roster), and adjusted for age by your team outlook.</li>
       <li><b>Lock-in value (Wk EV)</b> is what a player is expected to give you this week if you lock his best game smartly. With more games left you can afford to wait for a big night, so a 4-game player is worth more than a 2-game player with the same average.</li>
       <li><b>Lock call</b>: after a game ends, lock it if the score beats what you'd expect by waiting for his remaining games. The threshold shown is exactly that expected value.</li>
-      <li>Sleeper's public data doesn't flag locks. Sleeper's servers sometimes disagree about locks for a while, so the page asks three times and keeps any score that shows one. It detects a lock when a player's counted score matches an earlier game instead of his latest; when it can't tell, tick “Mark locked” on the Matchup or Lineup tab. That box only affects this page; unticking it goes back to automatic detection. A game he sits out (DNP) counts as 0 if you haven't locked, so lock before a game he'll miss.</li>
+      <li>Sleeper's public data doesn't flag locks. Sleeper's servers sometimes disagree about locks for a while, so the page asks three times and keeps any score that shows one. It detects a lock when a player's counted score matches an earlier game instead of his latest; when it can't tell, click the game you locked on the Matchup or Lineup tab (this page only). Sleeper never lets you unlock or go back to an earlier game once a later one starts. A game he sits out (DNP) counts as 0 if you haven't locked, so lock before a game he'll miss.</li>
       <li>Live data refreshes every minute; projections and season stats every 15 minutes.</li>
     </ul>
   </div>
@@ -188,7 +191,7 @@ async function loadFast(){
   const[rosters,matchups,wStats,sched]=await Promise.all([
     getJ(`/v1/league/${cfg.league}/rosters?_=${Date.now()}`).catch(()=>getJ(`/v1/league/${cfg.league}/rosters`)),Promise.all([0,1,2].map(i=>getJ(`/v1/league/${cfg.league}/matchups/${D.week}?_=${Date.now()}${i}`).catch(()=>null))),
     getJ(`/stats/nba/${D.season}/${D.week}?season_type=regular`),getJ(`/schedule/nba/regular/${D.season}`)]);
-  D.rosters=rosters;D.matchupCopies=matchups.filter(Boolean);if(!D.matchupCopies.length)D.matchupCopies=[await getJ(`/v1/league/${cfg.league}/matchups/${D.week}`)];D.matchups=structuredClone(D.matchupCopies[0]);D.sched=sched;D.wStatsRaw=wStats;
+  D.rosters=rosters;D.matchupCopies=matchups.filter(Boolean);if(!D.matchupCopies.length)D.matchupCopies=[await getJ(`/v1/league/${cfg.league}/matchups/${D.week}`)];D.matchups=D.matchupCopies[0];D.sched=sched;D.wStatsRaw=wStats;
   D.wStats=indexGames(wStats);
   fastT=Date.now();
 }
@@ -232,10 +235,6 @@ function build(){
   // weekly lock-in for current + next week
   D.wk={};D.nwk={};
   for(const id of ids){D.wk[id]=weekInfo(id,D.week,D.wProj);D.nwk[id]=weekInfo(id,D.week+1,D.nProj)}
-  // Sleeper's servers sometimes return copies that disagree on locks (one ignores them).
-  // Ask three times and keep any score that shows a lock.
-  for(const m of D.matchups){for(const c of D.matchupCopies.slice(1)){const o=c.find(x=>x.roster_id===m.roster_id);if(!o)continue;
-    for(const id of m.starters){const a=m.players_points?.[id],b=o.players_points?.[id];if(b!=null&&a!==b&&lockState(id,b,false)&&!lockState(id,a,false))m.players_points[id]=b}}}
 }
 function ageMult(a){if(!a)return 1;if(a<=21)return 1.35;if(a<=23)return 1.25;if(a<=25)return 1.12;if(a<=27)return 1.02;if(a<=29)return .92;if(a<=31)return .8;if(a<=33)return .66;return .5}
 function weekInfo(id,week,proj){
@@ -285,43 +284,53 @@ const rosStrength=ids=>optimize2(ids,id=>D.m[id]?.fpg||0).total;
 const nm=id=>esc(D.players[id]?.n||id);
 const posTxt=id=>esc((D.players[id]?.pos||[]).join('/'));
 const injTxt=id=>{const i=D.players[id]?.inj;return i?` <span class="inj">${esc(i)}</span>`:''};
-function chips(info,counted){
+function chips(info,pickId,lockGid){
   return info.list.map(g=>{const d=new Date(g.date+'T12:00:00');const day=d.toLocaleDateString(undefined,{weekday:'short'});
-    if(g.status==='complete')return g.played?`<span class="chip done" title="${esc(g.date)} vs ${esc(g.opp)}">${esc(day)} ${f1(g.actual)}</span>`:`<span class="chip off" title="Did not play">${esc(day)} DNP</span>`;
+    if(g.status==='complete'){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;const on=lockGid===g.gid;
+      const cls=`chip ${g.played?'done':'off'}${on?' lk':''}`;const t=`${esc(g.date)} vs ${esc(g.opp)}`;
+      return pickId?`<button type="button" class="${cls}" data-pick="${esc(pickId)}" data-gid="${esc(g.gid)}" aria-pressed="${on}" title="${on?'Locked game. Click to clear':'Click to mark this game as locked'}">${on?'Locked · ':''}${txt}</button>`:`<span class="${cls}" title="${t}">${on?'Locked · ':''}${txt}</span>`}
     if(g.status==='in_progress')return `<span class="chip live" title="Live">${esc(day)} LIVE ${g.actual!=null?f1(g.actual):''}</span>`;
     return `<span class="chip" title="Projected vs ${esc(g.opp)}">${esc(day)} ${esc(g.opp)} ~${f1(g.mean)}</span>`}).join('')||'<span class="mute">No games</span>';
 }
-/* current (lockable) score and expected value for a starter */
-/* lock state: your tick wins; otherwise detect it when Sleeper's counted score
-   matches an earlier game rather than his latest game played */
-function lockState(id,pts,mine){
-  const k=D.week+':'+id;if(mine&&D.locks[k]===1)return 'manual';
-  const w=D.wk[id];if(!w||!(pts>0))return false;
-  const pl=w.list.filter(g=>g.status==='complete');if(pl.length<1)return false;
-  const latest=pl[pl.length-1];
-  if(Math.abs(latest.actual-pts)>0.05&&pl.slice(0,-1).some(g=>Math.abs(g.actual-pts)<0.05))return 'auto';
-  return false;
+/* Which game is locked for a starter.
+   Your pick on this page wins. Otherwise it's detected from Sleeper: a lock shows up as a counted
+   score that matches an earlier game instead of his latest one. Sleeper's servers don't always agree,
+   so every copy fetched is checked. Unlocked players count their latest game (a DNP counts 0). */
+function lockedGame(id,rid,mine){
+  const w=D.wk[id];if(!w)return null;const done=w.list.filter(g=>g.status==='complete');if(!done.length)return null;
+  if(mine){const v=D.locks[D.week+':'+id];if(v==='none')return null;if(typeof v==='string'){const g=done.find(x=>x.gid===v);if(g)return{g,how:'manual'}}}
+  const latest=done[done.length-1];
+  for(const c of D.matchupCopies||[]){const o=c.find(x=>x.roster_id===rid);const pts=o?.players_points?.[id];if(!(pts>0))continue;
+    if(Math.abs((latest.actual||0)-pts)<0.05)continue;const g=done.slice(0,-1).reverse().find(x=>x.played&&Math.abs(x.actual-pts)<0.05);if(g)return{g,how:'auto'}}
+  return null;
 }
-function starterEV(id,cur,locked){
-  const w=D.wk[id];if(!w)return{ev:cur||0,call:'',th:null};
-  if(locked)return{ev:cur||0,call:locked==='auto'?`Locked at ${f1(cur)} (detected)`:`Locked at ${f1(cur)}`,cls:'lock'};
+function counted(id,lk){const w=D.wk[id];if(lk)return lk.g.actual;if(!w)return 0;if(w.live)return w.live.actual||0;return w.last?(w.last.actual||0):0}
+function starterEV(id,lk){
+  const w=D.wk[id];if(!w)return{ev:0,call:'',th:null};
+  const day=g=>new Date(g.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
+  if(lk)return{ev:lk.g.actual,call:`Locked: ${day(lk.g)} ${f1(lk.g.actual)}${lk.how==='auto'?' (from Sleeper)':''}`,cls:'lock'};
   if(w.live)return{ev:Math.max(w.live.actual||0,w.plan.ev??0)*0.5+(w.live.mean)*0.5,call:'Game in progress',cls:''};
-  const W=w.plan.ev;
-  if(w.last&&W==null)return{ev:cur??w.last.actual,call:'Final (last game)',cls:''};
-  if(w.last&&W!=null){const c=cur??w.last.actual;return c>=W?{ev:c,call:`Lock ${f1(c)} now`,cls:'lock',th:W}:{ev:W,call:`Wait (lock next if ≥ ${f1(w.plan.th[0]??w.rem[0]?.mean)})`,cls:'wait',th:W}}
+  const W=w.plan.ev;const c=w.last?(w.last.actual||0):null;
+  if(c!=null&&W==null)return{ev:c,call:'Last game counts',cls:''};
+  if(c!=null&&W!=null)return c>=W?{ev:c,call:`Lock ${day(w.last)} ${f1(c)} now`,cls:'lock',th:W}:{ev:W,call:`Don't lock. Next game: lock if ≥ ${f1(w.plan.th[0]??w.rem[0]?.mean)}`,cls:'wait',th:W};
   if(W!=null)return{ev:W,call:w.rem.length>1?`Next game: lock if ≥ ${f1(w.plan.th[0])}`:'One game left: it counts',cls:''};
-  return{ev:0,call:'No games left',cls:''};
+  return{ev:0,call:'No games this week',cls:''};
 }
+function bindPicks(el){el.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
+  const k=D.week+':'+b.dataset.pick;const on=b.getAttribute('aria-pressed')==='true';
+  if(on){const auto=lockedGame(b.dataset.pick,D.me.roster_id,false);if(auto&&auto.g.gid===b.dataset.gid)D.locks[k]='none';else delete D.locks[k]}
+  else D.locks[k]=b.dataset.gid;
+  ls.set('dnba_locks',D.locks);renderMatchup();renderLineup()})}
 
 /* ---------- views ---------- */
 function myMatch(){const mine=D.matchups.find(m=>m.roster_id===D.me.roster_id);const opp=mine&&D.matchups.find(m=>m.matchup_id===mine.matchup_id&&m.roster_id!==mine.roster_id);return{mine,opp}}
 function sideProjection(m){
   let cur=0,ev=0,v=0;const rows=[];
   m.starters.forEach((id,i)=>{if(id==='0'){rows.push({slot:D.slots[i],id:null});return}
-    const pts=m.players_points?.[id]??0;const locked=lockState(id,pts,m.roster_id===D.me.roster_id);
-    const s=starterEV(id,pts,locked);cur+=pts;ev+=s.ev;
+    const mine=m.roster_id===D.me.roster_id;const locked=lockedGame(id,m.roster_id,mine);const pts=counted(id,locked);
+    const s=starterEV(id,locked);cur+=pts;ev+=s.ev;
     const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
-    rows.push({slot:D.slots[i],id,pts,s,w,locked})});
+    rows.push({slot:D.slots[i],id,pts,s,w,locked,mine})});
   return{cur,ev,sd:Math.sqrt(v),rows};
 }
 function renderMatchup(){
@@ -332,16 +341,16 @@ function renderMatchup(){
   const pct=Math.round(wp*100);
   const side=(t,P,isMe)=>`<div class="card"><h3>${esc(t)}</h3><div class="kpis"><div><b>${f1(P.cur)}</b><span>Score now</span></div><div><b>${f1(P.ev)}</b><span>Projected final</span></div></div>
    <div class="scroll"><table class="stack"><thead><tr><th>Slot</th><th>Player</th><th>This week</th><th class="n">Now</th><th class="n">Proj</th>${isMe?'<th>Call</th>':''}</tr></thead><tbody>
-   ${P.rows.map(r=>r.id?`<tr><td><span class="pos">${esc(r.slot)}</span></td><td>${nm(r.id)}${injTxt(r.id)}</td><td>${chips(r.w)}</td><td class="n">${f1(r.pts)}</td><td class="n">${f1(r.s.ev)}</td>${isMe?`<td><div class="call ${r.s.cls||''}">${esc(r.s.call)}</div><label class="ck"><input type="checkbox" data-lock="${esc(r.id)}"${r.locked?' checked':''}> Mark locked</label></td>`:''}</tr>`:`<tr><td>${esc(r.slot)}</td><td class="mute">Empty</td><td></td><td></td><td></td>${isMe?'<td></td>':''}</tr>`).join('')}
+   ${P.rows.map(r=>r.id?`<tr><td><span class="pos">${esc(r.slot)}</span></td><td>${nm(r.id)}${injTxt(r.id)}</td><td>${chips(r.w,isMe?r.id:null,r.locked?.g.gid)}</td><td class="n">${f1(r.pts)}</td><td class="n">${f1(r.s.ev)}</td>${isMe?`<td class="call ${r.s.cls||''}">${esc(r.s.call)}</td>`:''}</tr>`:`<tr><td>${esc(r.slot)}</td><td class="mute">Empty</td><td></td><td></td><td></td>${isMe?'<td></td>':''}</tr>`).join('')}
    </tbody></table></div></div>`;
   el.innerHTML=`<div class="card"><div class="mute">Week ${D.week} · Lock-in matchup</div>
    <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-top:6px">
     <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div>chance you win this week</div></div>
     <div class="n" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final, ${esc(D.teamName(mine.roster_id))} vs ${esc(opp?D.teamName(opp.roster_id):'bye')}</div></div>
    </div><div class="bar"><i style="width:${pct}%"></i></div>
-   <p class="mute">Projected finals assume both sides lock smartly. Current scores come straight from Sleeper. Locks are detected when Sleeper's score matches an earlier game. “Mark locked” only changes this page, never Sleeper; use it if a lock isn't picked up.</p></div>
+   <p class="mute">Projected finals assume both sides lock smartly. Score now counts each starter's locked game, or his latest game if he isn't locked. Click one of your finished games to mark it as your locked game (this page only; it doesn't change Sleeper). Click it again to clear.</p></div>
    <div class="vs">${side('You: '+D.teamName(mine.roster_id),A,true)}${opp?side('Opponent: '+D.teamName(opp.roster_id),B,false):''}</div>`;
-  el.querySelectorAll('[data-lock]').forEach(c=>c.onchange=()=>{{const k=D.week+':'+c.dataset.lock;if(c.checked)D.locks[k]=1;else delete D.locks[k]}ls.set('dnba_locks',D.locks);renderMatchup();renderLineup()});
+  bindPicks(el);
 }
 
 function renderLineup(){
@@ -349,17 +358,18 @@ function renderLineup(){
   const wkSel=ls.get('dnba_lwk','cur');const isCur=wkSel==='cur';
   const ids=activeIds(r);const cur=mine?.starters||r.starters||[];
   const pts=mine?.players_points||{};
-  const fixed={};if(isCur)cur.forEach((id,i)=>{if(lockState(id,pts[id],true))fixed[i]=id});
+  const LK=id=>lockedGame(id,D.me.roster_id,true);
+  const fixed={};if(isCur)cur.forEach((id,i)=>{if(id!=='0'&&LK(id))fixed[i]=id});
   const evOf=id=>{if(!isCur){return D.nwk[id]?.plan.ev??0}
     const w=D.wk[id];const isStarter=cur.includes(id);
-    if(isStarter)return starterEV(id,pts[id],lockState(id,pts[id],true)).ev;
+    if(isStarter)return starterEV(id,LK(id)).ev;
     return w?.plan.ev??0};
   const opt=optimize2(ids,evOf,fixed);
   const recSlot={};for(const[s,id]of Object.entries(opt.assign))recSlot[id]=D.slots[s];
   const curSet=new Set(cur);const recSet=new Set(Object.values(opt.assign));
   const ins=[...recSet].filter(x=>!curSet.has(x)),outs=cur.filter(x=>x!=='0'&&!recSet.has(x));
   const curTotal=cur.reduce((a,id)=>a+(id!=='0'?evOf(id):0),0);
-  const rows=ids.map(id=>{const w=isCur?D.wk[id]:D.nwk[id];const st=isCur&&curSet.has(id)?starterEV(id,pts[id],lockState(id,pts[id],true)):null;return{id,w,st,ev:evOf(id)}}).sort((a,b)=>b.ev-a.ev);
+  const rows=ids.map(id=>{const w=isCur?D.wk[id]:D.nwk[id];const st=isCur&&curSet.has(id)?starterEV(id,LK(id)):null;return{id,w,st,ev:evOf(id)}}).sort((a,b)=>b.ev-a.ev);
   const res=(r.reserve||[]);
   el.innerHTML=`<div class="grid">
    <div><div class="card"><h2>Recommended lineup</h2>
@@ -372,12 +382,12 @@ function renderLineup(){
    </div>
    <div class="card"><h2>Your roster this week</h2>
    <p class="mute">Wk EV is each player's expected lock-in score from here on, so it rises with games left. Sorted best first.</p>
-   <div class="scroll"><table class="stack"><thead><tr><th>Player</th><th>Games</th><th class="n">FP/G</th><th class="n">Wk EV</th>${isCur?'<th>Lock call</th><th>Locked</th>':''}</tr></thead><tbody>
-   ${rows.map(x=>`<tr class="${recSet.has(x.id)?'mine':''}"><td><b>${nm(x.id)}</b>${injTxt(x.id)}<div class="mute">${posTxt(x.id)} · ${esc(D.players[x.id]?.t||'FA')}${recSlot[x.id]?' · start at '+esc(recSlot[x.id]):''}</div></td><td>${x.w?chips(x.w):''}</td><td class="n">${f1(D.m[x.id]?.fpg)}</td><td class="n"><b>${f1(x.ev)}</b></td>
-     ${isCur?`<td class="call ${x.st?.cls||''}">${x.st?esc(x.st.call):'<span class="mute">Bench</span>'}</td><td>${curSet.has(x.id)?`<label class="ck"><input type="checkbox" data-lock="${esc(x.id)}"${lockState(x.id,pts[x.id],true)?' checked':''}> Mark locked</label>`:''}</td>`:''}</tr>`).join('')}
+   <div class="scroll"><table class="stack"><thead><tr><th>Player</th><th>Games</th><th class="n">FP/G</th><th class="n">Wk EV</th>${isCur?'<th>Lock call</th>':''}</tr></thead><tbody>
+   ${rows.map(x=>`<tr class="${recSet.has(x.id)?'mine':''}"><td><b>${nm(x.id)}</b>${injTxt(x.id)}<div class="mute">${posTxt(x.id)} · ${esc(D.players[x.id]?.t||'FA')}${recSlot[x.id]?' · start at '+esc(recSlot[x.id]):''}</div></td><td>${x.w?chips(x.w,isCur&&curSet.has(x.id)?x.id:null,isCur&&curSet.has(x.id)?LK(x.id)?.g.gid:null):''}</td><td class="n">${f1(D.m[x.id]?.fpg)}</td><td class="n"><b>${f1(x.ev)}</b></td>
+     ${isCur?`<td class="call ${x.st?.cls||''}">${x.st?esc(x.st.call):'<span class="mute">Bench</span>'}</td>`:''}</tr>`).join('')}
    </tbody></table></div></div></div>`;
   $('lwk').onchange=e=>{ls.set('dnba_lwk',e.target.value);renderLineup()};
-  el.querySelectorAll('[data-lock]').forEach(c=>c.onchange=()=>{const k=D.week+':'+c.dataset.lock;if(c.checked)D.locks[k]=1;else delete D.locks[k];ls.set('dnba_locks',D.locks);renderLineup();renderMatchup()});
+  bindPicks(el);
 }
 
 function renderFA(){
