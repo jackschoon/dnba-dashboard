@@ -77,6 +77,9 @@ button.chip:hover{border-color:var(--mute)}
  header button{min-height:36px;padding:6px 10px;font-size:14px}
  nav{margin-top:10px;margin-inline:-12px;padding-inline:8px;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav a{padding:10px 10px;font-size:15px}
  main{padding:12px 8px 32px}.card{padding:12px}
+ .status{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:2px}.status #upd{order:0;flex:1 1 calc(100% - 20px);min-width:0}.status .dot{flex:none}
+ header button{min-height:32px;padding:4px 10px;font-size:13px;border-radius:8px}.top{gap:8px}h1{font-size:26px}.sub{font-size:13px}
+ .sumg{grid-template-columns:auto minmax(0,1fr)!important;gap:12px}.sumg .big{font-size:44px}.sumt{font-size:13px;color:var(--mute);margin-top:2px}.sums .big{font-size:26px;white-space:nowrap}.sums .big span{font-size:14px!important}.sums .mute{font-size:12px}
  .mrow.mhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:none}.mhead .mslot{display:none}.mrow.mhead .mc{grid-column:auto!important;grid-area:auto!important}
  .mhead .kpis{gap:2px 0;margin-top:4px;flex-direction:column}.mhead .kpis div{display:flex;gap:6px;align-items:baseline}.mc.opp.mhead .kpis div,.mhead .mc.opp .kpis div{justify-content:flex-end}
  .mhead .kpis div b{display:inline;font-size:17px}.mhead .kpis div span{font-size:12px}
@@ -407,9 +410,9 @@ function renderMatchup(){
   const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:0)-(b?.id?b.s.ev:0);
     return `<div class="mrow">${cell(a,true)}${nums(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?nums(b,false)+cell(b,false):'<div></div><div class="mc opp"></div>'}</div>`}).join('');
   el.innerHTML=`<div class="card"><div class="mute">Week ${D.week} · Lock-in matchup</div>
-   <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-top:6px">
-    <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div>chance you win this week</div></div>
-    <div class="n" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final</div></div>
+   <div class="grid sumg" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-top:6px">
+    <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div class="sumt">chance you win this week</div></div>
+    <div class="n sums" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final</div></div>
    </div><div class="bar"><i style="width:${pct}%"></i></div></div>
    <div class="card mtable">
     <div class="mrow mhead"><div class="mc" style="grid-column:span 2"><h3>${esc(D.teamName(mine.roster_id))}</h3>${kp(A,'flex-start')}</div><div class="mslot"><span class="mute">Slot</span><span class="mute">Edge</span></div><div class="mc opp" style="grid-column:span 2"><h3>${esc(opp?D.teamName(opp.roster_id):'Bye')}</h3>${opp?kp(B,'flex-end'):''}</div></div>
