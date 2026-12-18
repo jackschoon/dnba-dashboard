@@ -328,7 +328,7 @@ function sideProjection(m){
   let cur=0,ev=0,v=0;const rows=[];
   m.starters.forEach((id,i)=>{if(id==='0'){rows.push({slot:D.slots[i],id:null});return}
     const mine=m.roster_id===D.me.roster_id;const locked=lockedGame(id,m.roster_id,mine);const pts=counted(id,locked);
-    const s=starterEV(id,locked);cur+=pts;ev+=s.ev;
+    const s=starterEV(id,locked);if(locked)cur+=pts;ev+=s.ev;
     const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
     rows.push({slot:D.slots[i],id,pts,s,w,locked,mine})});
   return{cur,ev,sd:Math.sqrt(v),rows};
@@ -339,8 +339,8 @@ function renderMatchup(){
   const A=sideProjection(mine),B=opp?sideProjection(opp):{cur:0,ev:0,sd:0,rows:[]};
   const sd=Math.sqrt(A.sd**2+B.sd**2)||1;const wp=Phi((A.ev-B.ev)/sd);
   const pct=Math.round(wp*100);
-  const side=(t,P,isMe)=>`<div class="card"><h3>${esc(t)}</h3><div class="kpis"><div><b>${f1(P.cur)}</b><span>Score now</span></div><div><b>${f1(P.ev)}</b><span>Projected final</span></div></div>
-   <div class="scroll"><table class="stack"><thead><tr><th>Slot</th><th>Player</th><th>This week</th><th class="n">Now</th><th class="n">Proj</th>${isMe?'<th>Call</th>':''}</tr></thead><tbody>
+  const side=(t,P,isMe)=>`<div class="card"><h3>${esc(t)}</h3><div class="kpis"><div><b>${f1(P.cur)}</b><span>Locked in${isMe?'':' (that we can see)'}</span></div><div><b>${f1(P.ev)}</b><span>Projected final</span></div></div>
+   <div class="scroll"><table class="stack"><thead><tr><th>Slot</th><th>Player</th><th>This week</th><th class="n">Latest</th><th class="n">Proj</th>${isMe?'<th>Call</th>':''}</tr></thead><tbody>
    ${P.rows.map(r=>r.id?`<tr><td><span class="pos">${esc(r.slot)}</span></td><td>${nm(r.id)}${injTxt(r.id)}</td><td>${chips(r.w,isMe?r.id:null,r.locked?.g.gid)}</td><td class="n">${f1(r.pts)}</td><td class="n">${f1(r.s.ev)}</td>${isMe?`<td class="call ${r.s.cls||''}">${esc(r.s.call)}</td>`:''}</tr>`:`<tr><td>${esc(r.slot)}</td><td class="mute">Empty</td><td></td><td></td><td></td>${isMe?'<td></td>':''}</tr>`).join('')}
    </tbody></table></div></div>`;
   el.innerHTML=`<div class="card"><div class="mute">Week ${D.week} · Lock-in matchup</div>
@@ -348,7 +348,7 @@ function renderMatchup(){
     <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div>chance you win this week</div></div>
     <div class="n" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final, ${esc(D.teamName(mine.roster_id))} vs ${esc(opp?D.teamName(opp.roster_id):'bye')}</div></div>
    </div><div class="bar"><i style="width:${pct}%"></i></div>
-   <p class="mute">Projected finals assume both sides lock smartly. Score now counts each starter's locked game, or his latest game if he isn't locked. Click one of your finished games to mark it as your locked game (this page only; it doesn't change Sleeper). Click it again to clear.</p></div>
+   <p class="mute">Projected finals assume both sides lock smartly. “Locked in” adds up locked games only, like Sleeper's current score. “Latest” is the score that counts right now if you lock nothing else. Click one of your finished games to mark it as your locked game (this page only; it doesn't change Sleeper). Click it again to clear.</p></div>
    <div class="vs">${side('You: '+D.teamName(mine.roster_id),A,true)}${opp?side('Opponent: '+D.teamName(opp.roster_id),B,false):''}</div>`;
   bindPicks(el);
 }
