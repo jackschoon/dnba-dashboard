@@ -114,9 +114,10 @@ label.ck input{min-height:0;width:18px;height:18px}
 <section id="v-setup" class="hide">
   <div class="card">
     <h2>Setup</h2>
-    <p class="mute">Defaults to your DNBA team. Change these to point the dashboard at another league or manager.</p>
+    <p class="mute">Pick whose team the dashboard is for. To share it with another manager, pick their team and copy the link; it opens straight to their team, and their locks and settings stay in their own browser.</p>
     <div class="row"><label for="cfgLeague" style="width:120px">League ID</label><input id="cfgLeague" style="flex:1"></div>
-    <div class="row"><label for="cfgUser" style="width:120px">Sleeper user ID</label><input id="cfgUser" style="flex:1"></div>
+    <div class="row"><label for="cfgUser" style="width:120px">Whose team</label><select id="cfgUser" style="flex:1"></select></div>
+    <div class="row"><button type="button" id="cfgLink">Copy link for this team</button><span class="mute" id="cfgLinkTxt"></span></div>
     <div class="row"><label for="cfgMode" style="width:120px">Team outlook</label>
       <select id="cfgMode"><option value="0">Win now</option><option value="0.5">Balanced</option><option value="1">Rebuild (dynasty)</option></select></div>
     <div class="row"><button class="pri" id="cfgSave">Save and reload</button></div>
@@ -139,6 +140,9 @@ const API='https://api.sleeper.app';
 const DEF={league:'1416543514912727040',user:'1417692022269079552',mode:'0.5'};
 const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const cfg=Object.assign({},DEF,ls.get('dnba_cfg',{}));
+/* shareable links: ?team=<sleeper username>&league=<league id> */
+const QS=new URLSearchParams(location.search);const teamParam=QS.get('team');
+if(QS.get('league')&&QS.get('league')!==cfg.league){cfg.league=QS.get('league');if(!teamParam)cfg.user=''}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=id=>document.getElementById(id);
 const f1=x=>(x==null||isNaN(x))?'–':(Math.round(x*10)/10).toFixed(1);
@@ -207,7 +211,10 @@ function build(){
   for(const r of D.rosters){for(const p of r.players||[]){D.rostered[p]=r.roster_id}}
   D.userById={};for(const u of D.users)D.userById[u.user_id]=u;
   D.teamName=rid=>{const r=D.rosters.find(x=>x.roster_id===rid);const u=r&&D.userById[r.owner_id];return u?(u.metadata?.team_name||u.display_name):'Team '+rid};
-  D.me=D.rosters.find(r=>r.owner_id===cfg.user||(r.co_owners||[]).includes(cfg.user));
+  if(teamParam&&!D.teamResolved){D.teamResolved=1;const t=teamParam.toLowerCase();const u=D.users.find(u=>u.user_id===teamParam||(u.display_name||'').toLowerCase()===t||(u.metadata?.team_name||'').toLowerCase()===t);
+    if(u&&u.user_id!==cfg.user){cfg.user=u.user_id;ls.set('dnba_cfg',{league:cfg.league,user:cfg.user,mode:cfg.mode});ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}}
+  D.me=D.rosters.find(r=>r.owner_id===cfg.user||(r.co_owners||[]).includes(cfg.user))||D.rosters.find(r=>r.owner_id);
+  {const sel=$('cfgUser');if(sel&&!sel.options.length){sel.innerHTML=D.rosters.filter(r=>r.owner_id).map(r=>{const u=D.userById[r.owner_id];return `<option value="${esc(r.owner_id)}"${r===D.me?' selected':''}>${esc(D.teamName(r.roster_id))} (${esc(u?.display_name||'')})</option>`}).join('')}}
   // recent form: last-two-weeks games
   const rec={};for(const e of[...(D.prevStats||[]),...(D.wStatsRaw||[])]){if(!(e.stats?.min>0))continue;(rec[e.player_id]??=[]).push(fp(e.stats))}
   D.recent=rec;
@@ -598,8 +605,9 @@ async function tick(force){
 }
 $('refresh').onclick=()=>tick(true);
 ['faq','fapos','fasort','fahealthy'].forEach(i=>$(i).addEventListener('input',()=>D.me&&renderFA()));
-$('cfgLeague').value=cfg.league;$('cfgUser').value=cfg.user;$('cfgMode').value=cfg.mode;
-$('cfgSave').onclick=()=>{ls.set('dnba_cfg',{league:$('cfgLeague').value.trim(),user:$('cfgUser').value.trim(),mode:$('cfgMode').value});location.reload()};
+$('cfgLeague').value=cfg.league;$('cfgMode').value=cfg.mode;
+$('cfgLink').onclick=async()=>{const u=D.userById?.[$('cfgUser').value];const url=location.origin+location.pathname+'?team='+encodeURIComponent(u?.display_name||$('cfgUser').value)+(cfg.league!==DEF.league?'&league='+encodeURIComponent(cfg.league):'');$('cfgLinkTxt').textContent=url;try{await navigator.clipboard.writeText(url);$('cfgLinkTxt').textContent='Copied: '+url}catch(e){}};
+$('cfgSave').onclick=()=>{const lg=$('cfgLeague').value.trim();ls.set('dnba_cfg',{league:lg,user:lg===cfg.league?$('cfgUser').value:'',mode:$('cfgMode').value});if(lg!==cfg.league||$('cfgUser').value!==cfg.user){ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}location.href=location.pathname+location.hash};
 tick(true);setInterval(()=>{if(!document.hidden)tick(false)},60e3);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-fastT>60e3)tick(false)});
 }
