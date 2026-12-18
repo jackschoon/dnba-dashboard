@@ -243,7 +243,7 @@ function weekInfo(id,week,proj){
   const list=games.map(g=>{
     const st=week===D.week?D.wStats[id]?.[g.game_id]:null;const pj=proj[id]?.[g.game_id];
     const status=g.status;const played=!!(st&&st.min>0);const actual=played?fp(st):(status==='complete'?0:null);
-    let mean=pj&&Object.keys(pj).length?fp(pj):(out?0:m.fpg*0.95);
+    let mean=pj&&Object.keys(pj).length?fp(pj):(out?0:m.fpg*0.95);if(out&&week!==D.week)mean*=0.5;
     const opp=g.home.team===team?g.away.team:'@'+g.home.team;
     return{gid:g.game_id,date:g.date,status,actual,mean,opp,played};
   });
