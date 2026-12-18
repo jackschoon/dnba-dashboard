@@ -60,6 +60,16 @@ button.chip:hover{border-color:var(--mute)}
 .moves li{margin:4px 0}
 .vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media(max-width:700px){.vs{grid-template-columns:minmax(0,1fr)}}
+.mtable{padding:0;overflow:hidden}
+.mrow{display:grid;grid-template-columns:minmax(0,1fr) 70px minmax(0,1fr);border-bottom:1px solid var(--line)}
+.mrow:last-child{border-bottom:0}
+.mhead{background:var(--chip)}
+.mc{padding:10px 14px}.mc.opp{text-align:right}.mc.opp .kpis,.mc.opp .mchips,.mc.opp .mnums{justify-content:flex-end}
+.mchips{display:flex;flex-wrap:wrap;gap:2px;margin:4px 0}
+.mnums{display:flex;gap:14px;font-size:13px;color:var(--mute)}.mnums b{color:var(--ink);font-size:15px}
+.mslot{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:var(--chip);font-size:13px}
+.mslot b{font-family:"Inter Tight";font-size:16px}
+@media(max-width:640px){.mrow{grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr)}.mc{padding:8px}.mnums{flex-direction:column;gap:0}.mc.opp .mnums{align-items:flex-end}.mhead .kpis b{font-size:18px}}
 .verdict{font-family:"Inter Tight";font-size:22px;font-weight:700;margin:8px 0}
 .good{color:var(--good)}.bad{color:var(--red)}
 label.ck{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
@@ -344,17 +354,22 @@ function renderMatchup(){
   try{const pl=myPlan(true).plan;if(pl.total>A.ev)A.ev=pl.total}catch(e){console.error(e)}
   const sd=Math.sqrt(A.sd**2+B.sd**2)||1;const wp=Phi((A.ev-B.ev)/sd);
   const pct=Math.round(wp*100);
-  const side=(t,P,isMe)=>`<div class="card"><h3>${esc(t)}</h3><div class="kpis"><div><b>${f1(P.cur)}</b><span>Locked in</span></div><div><b>${f1(P.ev)}</b><span>Projected final</span></div><div><b>${f1(P.slp)}</b><span>Sleeper-style (no smart locks)</span></div></div>
-   <div class="scroll"><table class="stack"><thead><tr><th>Slot</th><th>Player</th><th>This week</th><th class="n">Latest</th><th class="n">Proj</th>${isMe?'<th>Call</th>':''}</tr></thead><tbody>
-   ${P.rows.map(r=>r.id?`<tr><td><span class="pos">${esc(r.slot)}</span></td><td>${nm(r.id)}${injTxt(r.id)}</td><td>${chips(r.w,r.id,r.locked?.g.gid)}</td><td class="n">${f1(r.pts)}</td><td class="n">${f1(r.s.ev)}</td>${isMe?`<td class="call ${r.s.cls||''}">${esc(r.s.call)}</td>`:''}</tr>`:`<tr><td>${esc(r.slot)}</td><td class="mute">Empty</td><td></td><td></td><td></td>${isMe?'<td></td>':''}</tr>`).join('')}
-   </tbody></table></div></div>`;
+  const kp=(P,al)=>`<div class="kpis" style="justify-content:${al}"><div><b>${f1(P.cur)}</b><span>Locked in</span></div><div><b>${f1(P.ev)}</b><span>Projected</span></div><div><b>${f1(P.slp)}</b><span>Sleeper-style</span></div></div>`;
+  const cell=(r,isMe)=>{if(!r||!r.id)return `<div class="mc ${isMe?'':'opp'}"><span class="mute">Empty</span></div>`;
+    return `<div class="mc ${isMe?'':'opp'}"><div class="mn"><b>${nm(r.id)}</b>${injTxt(r.id)}</div><div class="mchips">${chips(r.w,r.id,r.locked?.g.gid)}</div>
+    <div class="mnums"><span>Latest <b>${f1(r.pts)}</b></span><span>Proj <b>${f1(r.s.ev)}</b></span></div>${isMe&&r.s.call?`<div class="call ${r.s.cls||''}">${esc(r.s.call)}</div>`:''}</div>`};
+  const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:0)-(b?.id?b.s.ev:0);
+    return `<div class="mrow">${cell(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?cell(b,false):'<div class="mc opp"></div>'}</div>`}).join('');
   el.innerHTML=`<div class="card"><div class="mute">Week ${D.week} · Lock-in matchup</div>
    <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-top:6px">
     <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div>chance you win this week</div></div>
-    <div class="n" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final, ${esc(D.teamName(mine.roster_id))} vs ${esc(opp?D.teamName(opp.roster_id):'bye')}</div></div>
-   </div><div class="bar"><i style="width:${pct}%"></i></div>
-   <p class="mute">Projected finals assume both sides lock smartly, and yours follows the Lineup tab's plan. Sleeper doesn't share locks publicly, so click the locked games on both sides, yours and your opponent's, to match the app. “Locked in” adds up locked games, plus the last game of anyone with no games left this week (Sleeper counts that automatically), like Sleeper's current score. “Latest” is the score that counts right now if you lock nothing else. Click a finished game to mark it as locked (this page only; it doesn't change Sleeper). Click it again to clear.</p></div>
-   <div class="vs">${side('You: '+D.teamName(mine.roster_id),A,true)}${opp?side('Opponent: '+D.teamName(opp.roster_id),B,false):''}</div>`;
+    <div class="n" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final</div></div>
+   </div><div class="bar"><i style="width:${pct}%"></i></div></div>
+   <div class="card mtable">
+    <div class="mrow mhead"><div class="mc"><h3>${esc(D.teamName(mine.roster_id))}</h3>${kp(A,'flex-start')}</div><div class="mslot"><span class="mute">Slot</span><span class="mute">Edge</span></div><div class="mc opp"><h3>${esc(opp?D.teamName(opp.roster_id):'Bye')}</h3>${opp?kp(B,'flex-end'):''}</div></div>
+    ${rowsHtml}
+   </div>
+   <p class="mute">Edge is your projected score minus theirs for that slot. Projections assume both sides lock smartly, and yours follows the Lineup tab's plan. “Locked in” counts locked games plus the last game of anyone with no games left (Sleeper counts that automatically). “Latest” is what counts right now if nothing else gets locked. Sleeper doesn't share locks publicly, so click a finished game on either side to mark it locked (this page only), and click again to clear.</p>`;
   bindPicks(el);
 }
 
