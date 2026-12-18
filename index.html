@@ -90,6 +90,7 @@ label.ck input{min-height:0;width:18px;height:18px}
 <section id="v-matchup"></section>
 <section id="v-lineup" class="hide"></section>
 <section id="v-free-agents" class="hide">
+  <div id="faadv"></div>
   <div class="card">
     <h2>Free agents</h2>
     <div class="row">
@@ -122,7 +123,7 @@ label.ck input{min-height:0;width:18px;height:18px}
     <h3 style="margin-top:18px">How the numbers work</h3>
     <ul class="mute">
       <li><b>FP/G</b> is fantasy points per game in your league's scoring (pts 0.5, 3PM 0.5, reb 1, ast 1, stl 2, blk 2, TO −1, DD/TD +2, 40/50-pt bonus +2, tech/flagrant −2).</li>
-      <li><b>Value</b> blends this season's FP/G with Sleeper's rest-of-season projection, measured above replacement level (about the 180th best player, roughly the last man on a 14-team roster), and adjusted for age by your team outlook.</li>
+      <li><b>Value</b> blends this season's FP/G with Sleeper's rest-of-season projection, measured above replacement level (about the 180th best player, roughly the last man on a 14-team roster), and adjusted for age by your team outlook. For Balanced and Rebuild it also blends in market value from Sleeper's dynasty ADP (25% and 50%), so young prospects aren't judged on this season's stats alone.</li>
       <li><b>Lock-in value (Wk EV)</b> is what a player is expected to give you this week if you lock his best game smartly. With more games left you can afford to wait for a big night, so a 4-game player is worth more than a 2-game player with the same average.</li>
       <li><b>Lock call</b>: after a game ends, lock it if the score beats what you'd expect by waiting for his remaining games. The threshold shown is exactly that expected value.</li>
       <li>Sleeper's public data doesn't flag locks. Sleeper's servers sometimes disagree about locks for a while, so the page asks three times and keeps any score that shows one. It detects a lock when a player's counted score matches an earlier game instead of his latest; when it can't tell, click the game you locked on the Matchup or Lineup tab (this page only). Sleeper never lets you unlock or go back to an earlier game once a later one starts. A game he sits out (DNP) counts as 0 if you haven't locked, so lock before a game he'll miss.</li>
@@ -230,7 +231,7 @@ function build(){
   for(const[id,x]of Object.entries(D.m)){
     const age=D.players[id]?.age;const am=ageMult(age);
     const base=100*Math.pow(Math.max(0,x.fpg-D.repl)/(D.top-D.repl),1.35);x.base=base;
-    x.value=base*(1+w*(am-1));x.age=age;
+    const prod=base*(1+w*(am-1));x.market=x.adp!=null?100*Math.pow(Math.max(0,250-x.adp)/250,2.5):0;x.value=prod*(1-0.5*w)+x.market*0.5*w;x.age=age;
   }
   // weekly lock-in for current + next week
   D.wk={};D.nwk={};
@@ -464,8 +465,45 @@ function renderFA(){
     if(pos&&!(p.pos||[]).includes(pos))return false;if(healthy&&/Out|IR|Sus/i.test(p.inj||''))return false;
     if(q&&!p.n.toLowerCase().includes(q))return false;return D.m[id].fpg>0||D.adds[id]}).sort((a,b)=>key(b)-key(a)).slice(0,60);
   $('fanote').textContent=worst?`“vs drop” compares each free agent with your weakest active player, ${D.players[worst]?.n} (${f1(myKey(worst))} on this measure). Positive means the pickup is better.`:'';
-  $('fatable').innerHTML=`<thead><tr><th>Player</th><th class="n">FP/G</th><th class="n">ROS proj</th><th class="n">Last 2 wks</th><th>This week</th><th class="n">Wk EV</th><th class="n">Value</th><th class="n">Age</th><th class="n">Adds 24h</th><th class="n">vs drop</th></tr></thead><tbody>
-  ${list.map(id=>{const m=D.m[id],w=D.wk[id];const d=worst?myKey(id)-myKey(worst):0;return `<tr><td><b>${nm(id)}</b>${injTxt(id)}<div class="mute">${posTxt(id)} · ${esc(D.players[id].t)}</div></td><td class="n">${f1(m.sfpg)}</td><td class="n">${f1(m.pfpg)}</td><td class="n">${f1(m.l2w)}</td><td>${w?chips(w):''}</td><td class="n"><b>${f1(w?.plan.ev)}</b></td><td class="n">${f1(m.value)}</td><td class="n">${esc(m.age??'–')}</td><td class="n">${esc(D.adds[id]||'')}</td><td class="n ${d>0?'good':'mute'}">${d>0?'+':''}${f1(d)}</td></tr>`}).join('')}</tbody>`;
+  $('fatable').innerHTML=`<thead><tr><th>Player</th><th class="n">FP/G</th><th class="n">ROS proj</th><th class="n">Last 2 wks</th><th>This week</th><th class="n">Wk EV</th><th class="n">Value</th><th class="n">Age</th><th class="n">Adds 24h</th><th class="n">vs drop</th><th></th></tr></thead><tbody>
+  ${list.map(id=>{const m=D.m[id],w=D.wk[id];const d=worst?myKey(id)-myKey(worst):0;return `<tr><td><b>${nm(id)}</b>${injTxt(id)}<div class="mute">${posTxt(id)} · ${esc(D.players[id].t)}</div></td><td class="n">${f1(m.sfpg)}</td><td class="n">${f1(m.pfpg)}</td><td class="n">${f1(m.l2w)}</td><td>${w?chips(w):''}</td><td class="n"><b>${f1(w?.plan.ev)}</b></td><td class="n">${f1(m.value)}</td><td class="n">${esc(m.age??'–')}</td><td class="n">${esc(D.adds[id]||'')}</td><td class="n ${d>0?'good':'mute'}">${d>0?'+':''}${f1(d)}</td><td><button type="button" data-fa="${esc(id)}">Pick up</button></td></tr>`}).join('')}</tbody>`;
+  $('fatable').querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{D.faSel=b.dataset.fa;renderAdvisor();$('faadv').scrollIntoView({behavior:'smooth'})});
+  renderAdvisor();
+}
+/* ---------- pickup advisor ---------- */
+function weekPlanTotal(ids,dropId){
+  const{mine}=myMatch();const cur=(mine?.starters||D.me.starters||[]);const curSet=new Set(cur);
+  const LK=id=>lockedGame(id,D.me.roster_id,true);const fixed={};cur.forEach((id,i)=>{if(id!=='0'&&id!==dropId&&LK(id))fixed[i]=id});
+  const cOf=id=>{if(!curSet.has(id))return null;const w=D.wk[id];return w?.last?(w.last.actual||0):null};
+  return planLineup(ids,D.wk,cur,fixed,cOf).total;
+}
+function dropOptions(fa,withWeek){
+  const act=activeIds(D.me);const base=rosStrength(act);const wBase=withWeek?weekPlanTotal(act,null):0;
+  const ir=new Set(D.me.reserve||[]);
+  return(D.me.players||[]).filter(d=>!ir.has(d)).map(d=>{const after=[...act.filter(x=>x!==d),fa];
+    const ros=rosStrength(after)-base;const val=(D.m[fa]?.value||0)-(D.m[d]?.value||0);
+    const wk=withWeek?weekPlanTotal(after,d)-wBase:null;const dep=(D.m[fa]?.fpg||0)-(D.m[d]?.fpg||0);
+    return{d,ros,val,wk,dep,net:ros*4+val+dep*0.5+(withWeek?wk*0.5:0)}}).sort((a,b)=>b.net-a.net);
+}
+function renderAdvisor(){
+  const el=$('faadv');if(!el||!D.me)return;
+  const pool=Object.keys(D.m).filter(id=>{const p=D.players[id];return p&&p.t&&!D.rostered[id]&&!/Out|IR|Sus/i.test(p.inj||'')&&D.m[id].fpg>0})
+    .sort((a,b)=>Math.max(D.m[b].fpg,D.m[b].value/5)-Math.max(D.m[a].fpg,D.m[a].value/5)).slice(0,40);
+  const best=pool.map(fa=>({fa,...dropOptions(fa,false)[0]})).filter(x=>x.net>0.75).sort((a,b)=>b.net-a.net).slice(0,6);
+  const sel=D.faSel&&D.m[D.faSel]&&!D.rostered[D.faSel]?D.faSel:null;
+  const sgn=x=>x==null?'–':(x>=0?'+':'')+f1(x);const cls=x=>x>0.05?'good':x<-0.05?'bad':'mute';
+  let selHtml='';
+  if(sel){const opts=dropOptions(sel,true);const top=opts[0];
+    selHtml=`<div class="card"><h2>Pick up ${nm(sel)}${injTxt(sel)}</h2><p class="mute">${posTxt(sel)} · ${esc(D.players[sel].t)} · ${f1(D.m[sel].fpg)} FP/G · value ${f1(D.m[sel].value)} · age ${esc(D.m[sel].age??'–')}</p>
+    ${top&&top.net>0?`<div class="verdict good">Drop ${nm(top.d)}</div><p>Net ${sgn(top.net)}: lineup ${sgn(top.ros)} FP/G for the rest of the season, ${sgn(top.wk)} expected points this week, ${sgn(top.val)} dynasty value.</p>`:`<div class="verdict bad">Not worth a roster spot</div><p>Every drop makes your team worse overall. The best option, dropping ${top?nm(top.d):''}, nets ${top?sgn(top.net):''}.</p>`}
+    <div class="scroll"><table class="stack"><thead><tr><th>Drop</th><th class="n">Lineup FP/G (ROS)</th><th class="n">This week</th><th class="n">Dynasty value</th><th class="n">Bench depth</th><th class="n">Net</th></tr></thead><tbody>
+    ${opts.map(o=>`<tr><td>${nm(o.d)}${injTxt(o.d)}<div class="mute">${posTxt(o.d)} · ${f1(D.m[o.d]?.fpg)} FP/G · age ${esc(D.m[o.d]?.age??'–')}</div></td><td class="n ${cls(o.ros)}">${sgn(o.ros)}</td><td class="n ${cls(o.wk)}">${sgn(o.wk)}</td><td class="n ${cls(o.val)}">${sgn(o.val)}</td><td class="n ${cls(o.dep)}">${sgn(o.dep)}</td><td class="n ${cls(o.net)}"><b>${sgn(o.net)}</b></td></tr>`).join('')}
+    </tbody></table></div><p class="mute">Net weighs rest-of-season starting-lineup strength most (each FP/G counts 4), then dynasty value (by your Setup outlook), then bench depth (FP/G difference) and this week's expected points at half weight each. IR players aren't listed, because dropping one doesn't open an active roster spot. In Sleeper, a newly added player only scores games played after he joins your team. If he's on waivers, he won't arrive until the claim clears.</p>
+    <div class="row"><button type="button" id="faclose">Close</button></div></div>`}
+  el.innerHTML=selHtml+`<div class="card"><h2>Best pickups for you</h2>${best.length?`<p class="mute">The best healthy free agents, each paired with the drop that helps you most. Ranked without this week's games; click Details for the full breakdown including this week.</p><div class="scroll"><table class="stack"><thead><tr><th>Add</th><th>Drop</th><th class="n">Lineup FP/G (ROS)</th><th class="n">Dynasty value</th><th class="n">Bench depth</th><th class="n">Net</th><th></th></tr></thead><tbody>
+    ${best.map(x=>`<tr><td><b>${nm(x.fa)}</b>${injTxt(x.fa)}<div class="mute">${posTxt(x.fa)} · ${f1(D.m[x.fa].fpg)} FP/G · age ${esc(D.m[x.fa].age??'–')}</div></td><td>${nm(x.d)}</td><td class="n ${cls(x.ros)}">${sgn(x.ros)}</td><td class="n ${cls(x.val)}">${sgn(x.val)}</td><td class="n ${cls(x.dep)}">${sgn(x.dep)}</td><td class="n good"><b>${sgn(x.net)}</b></td><td><button type="button" data-fa2="${esc(x.fa)}">Details</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">No free agent clearly improves your roster right now.</p>'}</div>`;
+  el.querySelectorAll('[data-fa2]').forEach(b=>b.onclick=()=>{D.faSel=b.dataset.fa2;renderAdvisor()});
+  const c=$('faclose');if(c)c.onclick=()=>{D.faSel=null;renderAdvisor()};
 }
 
 function renderTrades(){
