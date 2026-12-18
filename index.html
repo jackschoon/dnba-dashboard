@@ -80,7 +80,7 @@ button.chip:hover{border-color:var(--mute)}
  .mrow.mhead{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:none}.mhead .mslot{display:none}.mrow.mhead .mc{grid-column:auto!important;grid-area:auto!important}
  .mhead .kpis{gap:2px 0;margin-top:4px;flex-direction:column}.mhead .kpis div{display:flex;gap:6px;align-items:baseline}.mc.opp.mhead .kpis div,.mhead .mc.opp .kpis div{justify-content:flex-end}
  .mhead .kpis div b{display:inline;font-size:17px}.mhead .kpis div span{font-size:12px}
- .mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'s s' 'na nb' 'a b'}.mslot{grid-area:s;flex-direction:row;gap:10px;padding:4px}.mnum.me{grid-area:na;padding:6px 10px 0}.mnum.opp{grid-area:nb;padding:6px 10px 0}.mrow>.mc:not(.opp){grid-area:a}.mrow>.mc.opp{grid-area:b}.mnum{flex-direction:row;align-items:baseline!important;gap:4px;flex-wrap:wrap}.mnum.me{justify-content:flex-end}.mnum i{margin:0 0 0 6px}.chip{white-space:normal}.mnum{padding:4px}.mnum b{font-size:16px}.mc{padding:8px}.mnums{flex-direction:column;gap:0}.mc.opp .mnums{align-items:flex-end}.mhead .kpis b{font-size:18px}}
+ .mrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:'s s' 'na nb' 'a b'}.mslot{grid-area:s;flex-direction:row;gap:10px;padding:4px}.mnum.me{grid-area:na;padding:6px 10px 0}.mnum.opp{grid-area:nb;padding:6px 10px 0}.mrow>.mc:not(.opp){grid-area:a}.mrow>.mc.opp{grid-area:b}.mnum{flex-direction:row;align-items:baseline!important;gap:4px;flex-wrap:wrap}.mnum.me{justify-content:flex-end}.mnum i{margin:0 0 0 6px}.chip{white-space:nowrap;font-size:12px;padding:3px 7px;margin:0}button.chip{min-height:30px}.lkt,.ot{display:none}.mchips{gap:4px;margin:6px 0 2px}.mc.opp .mchips{justify-content:flex-end}.mn b{font-size:15px}.mc .call{font-size:13px;font-weight:600;line-height:1.3;margin-top:4px}.mslot{padding:6px}.mrow{border-bottom-width:6px;border-bottom-color:var(--bg)}.mnum{padding:4px}.mnum b{font-size:16px}.mc{padding:8px}.mnums{flex-direction:column;gap:0}.mc.opp .mnums{align-items:flex-end}.mhead .kpis b{font-size:18px}}
 .verdict{font-family:"Inter Tight";font-size:22px;font-weight:700;margin:8px 0}
 .good{color:var(--good)}.bad{color:var(--red)}
 label.ck{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
@@ -320,9 +320,9 @@ function chips(info,pickId,lockGid){
   return info.list.map(g=>{const d=new Date(g.date+'T12:00:00');const day=d.toLocaleDateString(undefined,{weekday:'short'});
     if(g.status==='complete'){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;const on=lockGid===g.gid;
       const cls=`chip ${g.played?'done':'off'}${on?' lk':''}`;const t=`${esc(g.date)} vs ${esc(g.opp)}`;
-      return pickId?`<button type="button" class="${cls}" data-pick="${esc(pickId)}" data-gid="${esc(g.gid)}" aria-pressed="${on}" title="${on?'Locked game. Click to clear':'Click to mark this game as locked'}">${on?'Locked · ':''}${txt}</button>`:`<span class="${cls}" title="${t}">${on?'Locked · ':''}${txt}</span>`}
+      return pickId?`<button type="button" class="${cls}" data-pick="${esc(pickId)}" data-gid="${esc(g.gid)}" aria-pressed="${on}" title="${on?'Locked game. Click to clear':'Click to mark this game as locked'}">${on?'<span class="lkt">Locked · </span>':''}${txt}</button>`:`<span class="${cls}" title="${t}">${on?'<span class="lkt">Locked · </span>':''}${txt}</span>`}
     if(g.status==='in_progress')return `<span class="chip live" title="Live">${esc(day)} LIVE ${g.actual!=null?f1(g.actual):''}</span>`;
-    return `<span class="chip" title="Projected vs ${esc(g.opp)}">${esc(day)} ${esc(g.opp)} ~${f1(g.mean)}</span>`}).join('')||'<span class="mute">No games</span>';
+    return `<span class="chip" title="Projected vs ${esc(g.opp)}">${esc(day)} <span class="ot">${esc(g.opp)} </span>~${f1(g.mean)}</span>`}).join('')||'<span class="mute">No games</span>';
 }
 /* Which game is locked for a starter.
    Sleeper's public feed doesn't say which game is locked (and its copies disagree), so locks come
