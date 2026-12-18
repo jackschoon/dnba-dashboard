@@ -252,7 +252,7 @@ async function loadTips(){
   if(D.tipsAt&&Date.now()-D.tipsAt<3*3600e3)return;
   const ds=D.sched.filter(g=>g.week===D.week||g.week===D.week+1).map(g=>g.date).sort();if(!ds.length)return;
   const r=x=>x.replaceAll('-','');let tips=null;
-  try{const res=await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${r(ds[0])}-${r(ds[ds.length-1])}&limit=500`);if(res.ok)tips=parseEspn(await res.json());if(tips&&!Object.keys(tips).length)tips=null}catch(e){}
+  try{const days=[...new Set(ds)];const js=await Promise.all(days.map(d=>fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${r(d)}`).then(x=>x.ok?x.json():null)));tips=parseEspn({events:js.flatMap(j=>j?.events||[])});if(!Object.keys(tips).length)tips=null}catch(e){tips=null}
   if(!tips)try{const res=await fetch('./times.json?_='+Math.floor(Date.now()/3600e3));if(res.ok)tips=(await res.json()).tips||null}catch(e){}
   if(tips){D.tips=tips;D.tipsAt=Date.now();try{renderMatchup()}catch(e){}}
 }

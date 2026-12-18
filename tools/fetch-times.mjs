@@ -3,11 +3,15 @@
 import { writeFileSync } from 'node:fs';
 const FIX = { GS: 'GSW', NY: 'NYK', SA: 'SAS', NO: 'NOP', UTAH: 'UTA', WSH: 'WAS', BRK: 'BKN', PHO: 'PHX' };
 const ymd = d => d.toISOString().slice(0, 10).replaceAll('-', '');
-const from = new Date(Date.now() - 3 * 864e5), to = new Date(Date.now() + 16 * 864e5);
-const url = `https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${ymd(from)}-${ymd(to)}&limit=500`;
-const res = await fetch(url);
-if (!res.ok) throw new Error(`ESPN ${res.status}`);
-const j = await res.json();
+const days = [];
+for (let t = Date.now() - 2 * 864e5; t <= Date.now() + 16 * 864e5; t += 864e5) days.push(ymd(new Date(t)));
+const events = [];
+for (const d of days) {
+  const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${d}`);
+  if (!res.ok) { console.log(`ESPN ${res.status} for ${d}: ${(await res.text()).slice(0, 200)}`); continue; }
+  events.push(...((await res.json()).events || []));
+}
+const j = { events };
 const tips = {};
 for (const e of j.events || []) {
   const c = e.competitions?.[0]; if (!c) continue;
