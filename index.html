@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DNBA control room</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#fff,#1f2327);--ink:light-dark(#0b0d0f,#eef1f3);--mute:light-dark(#5a636b,#9aa4ad);--line:light-dark(#c3cad0,#2d3338);--red:#e8251a;--good:light-dark(#0a7a3e,#3ccf7e);--warn:light-dark(#9a6200,#ffb84d);--chip:light-dark(#eef1f3,#2a2f34)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;line-height:1.1}
+h1{font-size:clamp(26px,4vw,40px)}h2{font-size:22px;margin-bottom:10px}h3{font-size:16px}
+header{background:#0b0d0f;color:#fff;padding:18px 20px 0}
+.wrap{max-width:1280px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.sub{color:#9aa4ad;font-size:14px}
+.status{display:flex;gap:10px;align-items:center;font-size:13px;color:#c9d1d8}
+.dot{width:9px;height:9px;border-radius:50%;background:#3ccf7e;display:inline-block}
+.dot.busy{background:#ffb84d}.dot.err{background:var(--red)}
+button,select,input{font:inherit;font-size:15px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:8px 12px;min-height:40px}
+button{cursor:pointer;font-weight:600}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+header button{background:#22272c;color:#fff;border-color:#33393f}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+nav{display:flex;gap:4px;margin-top:16px;overflow-x:auto}
+nav a{color:#c9d1d8;text-decoration:none;padding:10px 14px;font-weight:600;border-bottom:3px solid transparent;white-space:nowrap}
+nav a.on{color:#fff;border-color:var(--red)}
+main{padding:18px 16px 40px}
+.grid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:16px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.big{font-family:"Inter Tight";font-size:clamp(40px,7vw,64px);font-weight:700;line-height:1}
+.kpis{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:10px}
+.kpis div b{display:block;font-family:"Inter Tight";font-size:24px}
+.kpis div span{font-size:13px;color:var(--mute)}
+.bar{height:12px;border-radius:6px;background:var(--chip);overflow:hidden;display:flex;margin:12px 0 4px}
+.bar i{display:block;background:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--mute);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;cursor:default}
+th.s{cursor:pointer}th.s:hover{color:var(--ink)}
+td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.mine td{background:light-dark(#fff3f2,#2b1c1b)}
+.scroll{overflow-x:auto}
+.chip{display:inline-block;padding:2px 7px;border-radius:5px;background:var(--chip);font-size:12px;margin:1px 2px 1px 0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chip.done{background:light-dark(#dff3e7,#173823)}
+.chip.live{background:var(--red);color:#fff}
+.chip.off{opacity:.45;text-decoration:line-through}
+.inj{color:var(--red);font-weight:600;font-size:12px}
+.call{font-weight:700;white-space:nowrap}
+.call.lock{color:var(--good)}.call.wait{color:var(--warn)}
+.mute{color:var(--mute);font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.pos{font-weight:700;font-size:12px;color:var(--mute);width:42px;display:inline-block}
+.moves li{margin:4px 0}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
+@media(max-width:700px){.vs{grid-template-columns:minmax(0,1fr)}}
+.verdict{font-family:"Inter Tight";font-size:22px;font-weight:700;margin:8px 0}
+.good{color:var(--good)}.bad{color:var(--red)}
+label.ck{display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer}
+label.ck input{min-height:0;width:18px;height:18px}
+.hide{display:none}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--mute);font-size:12px}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.dot.busy{animation:p 1s infinite}@keyframes p{50%{opacity:.3}}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="wrap">
+  <div class="top">
+    <div><h1 id="title">DNBA control room</h1><div class="sub" id="subtitle">Loading live data from Sleeper…</div></div>
+    <div class="status"><span class="dot busy" id="dot"></span><span id="upd">Connecting</span><button id="refresh">Refresh now</button></div>
+  </div>
+  <nav id="nav">
+    <a href="#matchup" data-v="matchup">Matchup</a>
+    <a href="#lineup" data-v="lineup">Lineup</a>
+    <a href="#free-agents" data-v="free-agents">Free agents</a>
+    <a href="#trades" data-v="trades">Trades</a>
+    <a href="#league" data-v="league">League</a>
+    <a href="#setup" data-v="setup">Setup</a>
+  </nav>
+</div></header>
+
+<main class="wrap">
+<section id="v-matchup"></section>
+<section id="v-lineup" class="hide"></section>
+<section id="v-free-agents" class="hide">
+  <div class="card">
+    <h2>Free agents</h2>
+    <div class="row">
+      <input id="faq" type="search" placeholder="Search player" aria-label="Search player">
+      <select id="fapos" aria-label="Position"><option value="">All positions</option><option>PG</option><option>SG</option><option>SF</option><option>PF</option><option>C</option></select>
+      <select id="fasort" aria-label="Sort by">
+        <option value="wk">Best for this week (lock-in value)</option>
+        <option value="ros">Best rest of season (FP per game)</option>
+        <option value="dyn">Best dynasty value</option>
+        <option value="l2w">Hottest (last 2 weeks)</option>
+        <option value="adds">Most added (24h)</option>
+      </select>
+      <label class="ck"><input type="checkbox" id="fahealthy" checked> Hide injured (Out)</label>
+    </div>
+    <p class="mute" id="fanote"></p>
+    <div class="scroll"><table class="stack" id="fatable"></table></div>
+  </div>
+</section>
+<section id="v-trades" class="hide"></section>
+<section id="v-league" class="hide"></section>
+<section id="v-setup" class="hide">
+  <div class="card">
+    <h2>Setup</h2>
+    <p class="mute">Defaults to your DNBA team. Change these to point the dashboard at another league or manager.</p>
+    <div class="row"><label for="cfgLeague" style="width:120px">League ID</label><input id="cfgLeague" style="flex:1"></div>
+    <div class="row"><label for="cfgUser" style="width:120px">Sleeper user ID</label><input id="cfgUser" style="flex:1"></div>
+    <div class="row"><label for="cfgMode" style="width:120px">Team outlook</label>
+      <select id="cfgMode"><option value="0">Win now</option><option value="0.5">Balanced</option><option value="1">Rebuild (dynasty)</option></select></div>
+    <div class="row"><button class="pri" id="cfgSave">Save and reload</button></div>
+    <h3 style="margin-top:18px">How the numbers work</h3>
+    <ul class="mute">
+      <li><b>FP/G</b> is fantasy points per game in your league's scoring (pts 0.5, 3PM 0.5, reb 1, ast 1, stl 2, blk 2, TO −1, DD/TD +2, 40/50-pt bonus +2, tech/flagrant −2).</li>
+      <li><b>Value</b> blends this season's FP/G with Sleeper's rest-of-season projection, measured above replacement level (about the 180th best player, roughly the last man on a 14-team roster), and adjusted for age by your team outlook.</li>
+      <li><b>Lock-in value (Wk EV)</b> is what a player is expected to give you this week if you lock his best game smartly. With more games left you can afford to wait for a big night, so a 4-game player is worth more than a 2-game player with the same average.</li>
+      <li><b>Lock call</b>: after a game ends, lock it if the score beats what you'd expect by waiting for his remaining games. The threshold shown is exactly that expected value.</li>
+      <li>Sleeper's public data doesn't flag locks. The dashboard detects one when a player's counted score matches an earlier game instead of his latest; when it can't tell, tick “Locked” on the Matchup or Lineup tab. Games he sits out (DNP) don't wipe an unlocked score.</li>
+      <li>Live data refreshes every minute; projections and season stats every 15 minutes.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const API='https://api.sleeper.app';
+const DEF={league:'1416543514912727040',user:'1417692022269079552',mode:'0.5'};
+const ls={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const cfg=Object.assign({},DEF,ls.get('dnba_cfg',{}));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+const f1=x=>(x==null||isNaN(x))?'–':(Math.round(x*10)/10).toFixed(1);
+const getJ=async u=>{const r=await fetch(API+u);if(!r.ok)throw new Error(r.status+' '+u);return r.json()};
+
+const D=window.__D={players:{},locks:ls.get('dnba_locks',{})};
+let fastT=0,slowT=0;
+
+/* ---------- math ---------- */
+const phi=z=>Math.exp(-z*z/2)/Math.sqrt(2*Math.PI);
+const Phi=z=>{const t=1/(1+0.2316419*Math.abs(z)),d=0.3989423*Math.exp(-z*z/2),p=d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p};
+const emax=(m,s,c)=>{if(s<=0)return Math.max(m,c);const d=(m-c)/s;return m*Phi(d)+s*phi(d)+c*(1-Phi(d))};
+const sdOf=m=>4+0.12*Math.max(m,0);
+/* expected weekly score with optimal locking over remaining game means (in order) */
+function lockPlan(means){
+  const n=means.length;if(!n)return{ev:null,th:[]};
+  const W=new Array(n);W[n-1]=means[n-1];
+  for(let k=n-2;k>=0;k--)W[k]=emax(means[k],sdOf(means[k]),W[k+1]);
+  return{ev:W[0],th:means.map((_,k)=>k<n-1?W[k+1]:null)};
+}
+const fp=s=>{if(!s)return 0;let t=0;for(const[k,v]of Object.entries(D.scoring))t+=(s[k]||0)*v;return t};
+
+/* ---------- loading ---------- */
+async function loadPlayers(){
+  const c=ls.get('dnba_players',null);
+  if(c&&Date.now()-c.t<20*3600e3){D.players=c.p;return}
+  const raw=await getJ('/v1/players/nba');const p={};
+  for(const[id,x]of Object.entries(raw)){if(!x.full_name&&!x.last_name)continue;p[id]={n:x.full_name||((x.first_name||'')+' '+(x.last_name||'')).trim(),t:x.team||null,pos:x.fantasy_positions||[x.position].filter(Boolean),inj:x.injury_status||null,age:x.age||null,exp:x.years_exp}}
+  D.players=p;ls.set('dnba_players',{t:Date.now(),p});
+}
+async function loadSlow(){
+  const st=await getJ('/v1/state/nba');D.state=st;D.season=st.season;D.week=st.week||st.display_week;
+  const[league,users,sStats,sProj,wProj,nProj,sched,adds]=await Promise.all([
+    getJ(`/v1/league/${cfg.league}`),getJ(`/v1/league/${cfg.league}/users`),
+    getJ(`/stats/nba/${D.season}?season_type=regular`),getJ(`/projections/nba/${D.season}?season_type=regular`),
+    getJ(`/projections/nba/${D.season}/${D.week}?season_type=regular`),getJ(`/projections/nba/${D.season}/${D.week+1}?season_type=regular`).catch(()=>[]),
+    getJ(`/schedule/nba/regular/${D.season}`),getJ('/v1/players/nba/trending/add?lookback_hours=24&limit=200'),loadPlayers()]);
+  D.league=league;D.scoring=league.scoring_settings;D.users=users;D.sched=sched;
+  D.slots=league.roster_positions.filter(x=>x!=='BN');
+  D.adds={};for(const a of adds)D.adds[a.player_id]=a.count;
+  D.sStats={};for(const e of sStats){D.sStats[e.player_id]=e.stats;mergeMeta(e)}
+  D.sProj={};for(const e of sProj){D.sProj[e.player_id]=e.stats;mergeMeta(e)}
+  D.wProj=indexGames(wProj);D.nProj=indexGames(nProj);
+  const prev=await getJ(`/stats/nba/${D.season}/${Math.max(1,D.week-1)}?season_type=regular`).catch(()=>[]);
+  D.prevStats=prev;
+  slowT=Date.now();
+}
+function mergeMeta(e){const p=D.players[e.player_id],x=e.player;if(!x)return;if(!p){D.players[e.player_id]={n:(x.first_name+' '+x.last_name).trim(),t:x.team,pos:x.fantasy_positions||[],inj:x.injury_status,age:null}}else{p.inj=x.injury_status||null;if(x.team)p.t=x.team;if(x.fantasy_positions)p.pos=x.fantasy_positions}}
+function indexGames(arr){const m={};for(const e of arr){(m[e.player_id]??={})[e.game_id]=e.stats}return m}
+async function loadFast(){
+  const[rosters,matchups,wStats,sched]=await Promise.all([
+    getJ(`/v1/league/${cfg.league}/rosters`),getJ(`/v1/league/${cfg.league}/matchups/${D.week}`),
+    getJ(`/stats/nba/${D.season}/${D.week}?season_type=regular`),getJ(`/schedule/nba/regular/${D.season}`)]);
+  D.rosters=rosters;D.matchups=matchups;D.sched=sched;D.wStatsRaw=wStats;
+  D.wStats=indexGames(wStats);
+  fastT=Date.now();
+}
+
+/* ---------- derived model ---------- */
+function build(){
+  D.games={};for(const g of D.sched){D.games[g.game_id]=g}
+  D.byTeamWeek={};
+  for(const g of D.sched){for(const side of['home','away']){const t=g[side]?.team;if(!t)continue;((D.byTeamWeek[g.week]??={})[t]??=[]).push(g)}}
+  for(const w of Object.values(D.byTeamWeek))for(const l of Object.values(w))l.sort((a,b)=>a.date<b.date?-1:1);
+  D.rostered={};D.owner={};
+  for(const r of D.rosters){for(const p of r.players||[]){D.rostered[p]=r.roster_id}}
+  D.userById={};for(const u of D.users)D.userById[u.user_id]=u;
+  D.teamName=rid=>{const r=D.rosters.find(x=>x.roster_id===rid);const u=r&&D.userById[r.owner_id];return u?(u.metadata?.team_name||u.display_name):'Team '+rid};
+  D.me=D.rosters.find(r=>r.owner_id===cfg.user||(r.co_owners||[]).includes(cfg.user));
+  // recent form: last-two-weeks games
+  const rec={};for(const e of[...(D.prevStats||[]),...(D.wStatsRaw||[])]){if(!(e.stats?.min>0))continue;(rec[e.player_id]??=[]).push(fp(e.stats))}
+  D.recent=rec;
+  // per-player season metrics
+  D.m={};
+  const isPl=id=>/^\d+$/.test(id)&&(D.players[id]?.pos||[]).some(x=>/^(PG|SG|SF|PF|C|G|F)$/.test(x));
+  const ids=new Set([...Object.keys(D.sProj),...Object.keys(D.sStats),...Object.keys(D.rostered)].filter(isPl));
+  for(const id of ids){
+    const s=D.sStats[id],pj=D.sProj[id];const gp=s?.gp||0;
+    const sfpg=gp?fp(s)/gp:null;const pfpg=pj&&pj.gp?fp(pj)/pj.gp:null;
+    let b=sfpg!=null&&pfpg!=null?(gp>=8?0.55*sfpg+0.45*pfpg:0.3*sfpg+0.7*pfpg):(sfpg??pfpg??0);
+    const r=rec[id];const l2w=r&&r.length?r.reduce((a,c)=>a+c,0)/r.length:null;
+    D.m[id]={sfpg,pfpg,fpg:b,gp,l2w,adp:pj?.adp_dynasty??null,min:gp?(s.min||0)/gp:null};
+  }
+  // replacement level & value
+  const sorted=Object.values(D.m).map(x=>x.fpg).sort((a,b)=>b-a);
+  const nTeams=D.league.settings.num_teams||D.rosters.length;
+  D.repl=sorted[Math.min(sorted.length-1,Math.round(nTeams*13))]||0;
+  D.top=(sorted.slice(0,5).reduce((a,c)=>a+c,0)/5)||1;
+  const w=parseFloat(cfg.mode);
+  for(const[id,x]of Object.entries(D.m)){
+    const age=D.players[id]?.age;const am=ageMult(age);
+    const base=100*Math.pow(Math.max(0,x.fpg-D.repl)/(D.top-D.repl),1.35);x.base=base;
+    x.value=base*(1+w*(am-1));x.age=age;
+  }
+  // weekly lock-in for current + next week
+  D.wk={};D.nwk={};
+  for(const id of ids){D.wk[id]=weekInfo(id,D.week,D.wProj);D.nwk[id]=weekInfo(id,D.week+1,D.nProj)}
+}
+function ageMult(a){if(!a)return 1;if(a<=21)return 1.35;if(a<=23)return 1.25;if(a<=25)return 1.12;if(a<=27)return 1.02;if(a<=29)return .92;if(a<=31)return .8;if(a<=33)return .66;return .5}
+function weekInfo(id,week,proj){
+  const p=D.players[id];const team=p?.t;const games=(team&&D.byTeamWeek[week]?.[team])||[];
+  const m=D.m[id]||{fpg:0};const out=/Out|IR|Sus/i.test(p?.inj||'');
+  const list=games.map(g=>{
+    const st=week===D.week?D.wStats[id]?.[g.game_id]:null;const pj=proj[id]?.[g.game_id];
+    const status=g.status;const played=!!(st&&st.min>0);const actual=played?fp(st):(status==='complete'?0:null);
+    let mean=pj&&Object.keys(pj).length?fp(pj):(out?0:m.fpg*0.95);
+    const opp=g.home.team===team?g.away.team:'@'+g.home.team;
+    return{gid:g.game_id,date:g.date,status,actual,mean,opp,played};
+  });
+  const rem=list.filter(g=>g.status==='pre_game'&&g.mean>0.5);
+  const live=list.find(g=>g.status==='in_progress');
+  const done=list.filter(g=>g.status==='complete');
+  const pl=done.filter(g=>g.played);const last=pl.length?pl[pl.length-1]:null;
+  const plan=lockPlan(rem.map(g=>g.mean));
+  return{list,rem,live,last,plan};
+}
+
+/* lineup optimizer: exact DP over slot bitmask */
+function elig(pos,slot){if(slot==='UTIL')return true;if(slot==='G')return pos.includes('PG')||pos.includes('SG');if(slot==='F')return pos.includes('SF')||pos.includes('PF');return pos.includes(slot)}
+function optimize2(ids,valFn,fixed){
+  const S=D.slots,n=S.length,N=1<<n;let start=0;const fixedIds=new Set(),fixedVal={};
+  for(const[si,pid]of Object.entries(fixed||{})){start|=1<<si;fixedIds.add(pid)}
+  const P=ids.filter(i=>!fixedIds.has(i));const tables=[];
+  let dp=new Float64Array(N).fill(-1e9);dp[start]=0;tables.push(dp);
+  for(let i=0;i<P.length;i++){
+    const nd=Float64Array.from(dp);const pos=D.players[P[i]]?.pos||[];const v=valFn(P[i]);
+    for(let mk=0;mk<N;mk++){if(dp[mk]<-1e8)continue;for(let s=0;s<n;s++){if(mk&(1<<s)||!elig(pos,S[s]))continue;const nm=mk|(1<<s);if(dp[mk]+v>nd[nm])nd[nm]=dp[mk]+v}}
+    tables.push(nd);dp=nd;
+  }
+  let best=start;for(let mk=0;mk<N;mk++)if(dp[mk]>dp[best])best=mk;
+  const assign={};for(const[k,v]of Object.entries(fixed||{}))assign[k]=v;let mk=best;
+  for(let i=P.length-1;i>=0;i--){
+    const cur=tables[i+1][mk];if(Math.abs(tables[i][mk]-cur)<1e-9)continue;
+    const pos=D.players[P[i]]?.pos||[];const v=valFn(P[i]);
+    for(let s=0;s<n;s++){if(!(mk&(1<<s))||!elig(pos,S[s]))continue;const pm=mk^(1<<s);if((start&(1<<s)))continue;if(Math.abs(tables[i][pm]+v-cur)<1e-9){assign[s]=P[i];mk=pm;break}}
+  }
+  let total=tables[P.length][best];for(const pid of fixedIds)total+=valFn(pid);
+  return{assign,total};
+}
+const activeIds=r=>(r.players||[]).filter(p=>!(r.reserve||[]).includes(p));
+const rosStrength=ids=>optimize2(ids,id=>D.m[id]?.fpg||0).total;
+
+/* ---------- rendering helpers ---------- */
+const nm=id=>esc(D.players[id]?.n||id);
+const posTxt=id=>esc((D.players[id]?.pos||[]).join('/'));
+const injTxt=id=>{const i=D.players[id]?.inj;return i?` <span class="inj">${esc(i)}</span>`:''};
+function chips(info,counted){
+  return info.list.map(g=>{const d=new Date(g.date+'T12:00:00');const day=d.toLocaleDateString(undefined,{weekday:'short'});
+    if(g.status==='complete')return g.played?`<span class="chip done" title="${esc(g.date)} vs ${esc(g.opp)}">${esc(day)} ${f1(g.actual)}</span>`:`<span class="chip off" title="Did not play">${esc(day)} DNP</span>`;
+    if(g.status==='in_progress')return `<span class="chip live" title="Live">${esc(day)} LIVE ${g.actual!=null?f1(g.actual):''}</span>`;
+    return `<span class="chip" title="Projected vs ${esc(g.opp)}">${esc(day)} ${esc(g.opp)} ~${f1(g.mean)}</span>`}).join('')||'<span class="mute">No games</span>';
+}
+/* current (lockable) score and expected value for a starter */
+/* lock state: your tick wins; otherwise detect it when Sleeper's counted score
+   matches an earlier game rather than his latest game played */
+function lockState(id,pts,mine){
+  const k=D.week+':'+id;if(mine&&D.locks[k]===1)return 'manual';if(mine&&D.locks[k]===0)return false;
+  const w=D.wk[id];if(!w||!(pts>0))return false;
+  const pl=w.list.filter(g=>g.status==='complete'&&g.played);if(pl.length<1)return false;
+  const latest=pl[pl.length-1];
+  if(Math.abs(latest.actual-pts)>0.05&&pl.slice(0,-1).some(g=>Math.abs(g.actual-pts)<0.05))return 'auto';
+  return false;
+}
+function starterEV(id,cur,locked){
+  const w=D.wk[id];if(!w)return{ev:cur||0,call:'',th:null};
+  if(locked)return{ev:cur||0,call:locked==='auto'?`Locked at ${f1(cur)} (detected)`:`Locked at ${f1(cur)}`,cls:'lock'};
+  if(w.live)return{ev:Math.max(w.live.actual||0,w.plan.ev??0)*0.5+(w.live.mean)*0.5,call:'Game in progress',cls:''};
+  const W=w.plan.ev;
+  if(w.last&&W==null)return{ev:cur??w.last.actual,call:'Final (last game)',cls:''};
+  if(w.last&&W!=null){const c=cur??w.last.actual;return c>=W?{ev:c,call:`Lock ${f1(c)} now`,cls:'lock',th:W}:{ev:W,call:`Wait (lock next if ≥ ${f1(w.plan.th[0]??w.rem[0]?.mean)})`,cls:'wait',th:W}}
+  if(W!=null)return{ev:W,call:w.rem.length>1?`Next game: lock if ≥ ${f1(w.plan.th[0])}`:'One game left: it counts',cls:''};
+  return{ev:0,call:'No games left',cls:''};
+}
+
+/* ---------- views ---------- */
+function myMatch(){const mine=D.matchups.find(m=>m.roster_id===D.me.roster_id);const opp=mine&&D.matchups.find(m=>m.matchup_id===mine.matchup_id&&m.roster_id!==mine.roster_id);return{mine,opp}}
+function sideProjection(m){
+  let cur=0,ev=0,v=0;const rows=[];
+  m.starters.forEach((id,i)=>{if(id==='0'){rows.push({slot:D.slots[i],id:null});return}
+    const pts=m.players_points?.[id]??0;const locked=lockState(id,pts,m.roster_id===D.me.roster_id);
+    const s=starterEV(id,pts,locked);cur+=pts;ev+=s.ev;
+    const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
+    rows.push({slot:D.slots[i],id,pts,s,w,locked})});
+  return{cur,ev,sd:Math.sqrt(v),rows};
+}
+function renderMatchup(){
+  const el=$('v-matchup');const{mine,opp}=myMatch();
+  if(!mine){el.innerHTML='<div class="card">No matchup this week.</div>';return}
+  const A=sideProjection(mine),B=opp?sideProjection(opp):{cur:0,ev:0,sd:0,rows:[]};
+  const sd=Math.sqrt(A.sd**2+B.sd**2)||1;const wp=Phi((A.ev-B.ev)/sd);
+  const pct=Math.round(wp*100);
+  const side=(t,P,isMe)=>`<div class="card"><h3>${esc(t)}</h3><div class="kpis"><div><b>${f1(P.cur)}</b><span>Score now</span></div><div><b>${f1(P.ev)}</b><span>Projected final</span></div></div>
+   <div class="scroll"><table class="stack"><thead><tr><th>Slot</th><th>Player</th><th>This week</th><th class="n">Now</th><th class="n">Proj</th>${isMe?'<th>Call</th>':''}</tr></thead><tbody>
+   ${P.rows.map(r=>r.id?`<tr><td><span class="pos">${esc(r.slot)}</span></td><td>${nm(r.id)}${injTxt(r.id)}</td><td>${chips(r.w)}</td><td class="n">${f1(r.pts)}</td><td class="n">${f1(r.s.ev)}</td>${isMe?`<td><div class="call ${r.s.cls||''}">${esc(r.s.call)}</div><label class="ck"><input type="checkbox" data-lock="${esc(r.id)}"${r.locked?' checked':''}> Locked</label></td>`:''}</tr>`:`<tr><td>${esc(r.slot)}</td><td class="mute">Empty</td><td></td><td></td><td></td>${isMe?'<td></td>':''}</tr>`).join('')}
+   </tbody></table></div></div>`;
+  el.innerHTML=`<div class="card"><div class="mute">Week ${D.week} · Lock-in matchup</div>
+   <div class="grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:end;margin-top:6px">
+    <div><div class="big ${pct>=50?'good':'bad'}">${pct}%</div><div>chance you win this week</div></div>
+    <div class="n" style="text-align:right"><div class="big">${f1(A.ev)}<span class="mute" style="font-size:22px"> vs </span>${f1(B.ev)}</div><div class="mute">projected final, ${esc(D.teamName(mine.roster_id))} vs ${esc(opp?D.teamName(opp.roster_id):'bye')}</div></div>
+   </div><div class="bar"><i style="width:${pct}%"></i></div>
+   <p class="mute">Projected finals assume both sides lock smartly. Current scores come straight from Sleeper. Locks are detected when Sleeper's score matches an earlier game; otherwise tick “Locked” so the odds and lineup advice treat that score as final.</p></div>
+   <div class="vs">${side('You: '+D.teamName(mine.roster_id),A,true)}${opp?side('Opponent: '+D.teamName(opp.roster_id),B,false):''}</div>`;
+  el.querySelectorAll('[data-lock]').forEach(c=>c.onchange=()=>{D.locks[D.week+':'+c.dataset.lock]=c.checked?1:0;ls.set('dnba_locks',D.locks);renderMatchup();renderLineup()});
+}
+
+function renderLineup(){
+  const el=$('v-lineup');const r=D.me;const{mine}=myMatch();
+  const wkSel=ls.get('dnba_lwk','cur');const isCur=wkSel==='cur';
+  const ids=activeIds(r);const cur=mine?.starters||r.starters||[];
+  const pts=mine?.players_points||{};
+  const fixed={};if(isCur)cur.forEach((id,i)=>{if(lockState(id,pts[id],true))fixed[i]=id});
+  const evOf=id=>{if(!isCur){return D.nwk[id]?.plan.ev??0}
+    const w=D.wk[id];const isStarter=cur.includes(id);
+    if(isStarter)return starterEV(id,pts[id],lockState(id,pts[id],true)).ev;
+    return w?.plan.ev??0};
+  const opt=optimize2(ids,evOf,fixed);
+  const recSlot={};for(const[s,id]of Object.entries(opt.assign))recSlot[id]=D.slots[s];
+  const curSet=new Set(cur);const recSet=new Set(Object.values(opt.assign));
+  const ins=[...recSet].filter(x=>!curSet.has(x)),outs=cur.filter(x=>x!=='0'&&!recSet.has(x));
+  const curTotal=cur.reduce((a,id)=>a+(id!=='0'?evOf(id):0),0);
+  const rows=ids.map(id=>{const w=isCur?D.wk[id]:D.nwk[id];const st=isCur&&curSet.has(id)?starterEV(id,pts[id],lockState(id,pts[id],true)):null;return{id,w,st,ev:evOf(id)}}).sort((a,b)=>b.ev-a.ev);
+  const res=(r.reserve||[]);
+  el.innerHTML=`<div class="grid">
+   <div><div class="card"><h2>Recommended lineup</h2>
+    <div class="row"><select id="lwk" aria-label="Week"><option value="cur"${isCur?' selected':''}>Week ${D.week} (rest of week)</option><option value="next"${!isCur?' selected':''}>Week ${D.week+1} (plan ahead)</option></select></div>
+    <div class="kpis"><div><b>${f1(opt.total)}</b><span>Expected with this lineup</span></div>${isCur?`<div><b>${f1(curTotal)}</b><span>Your current lineup</span></div>`:''}</div>
+    <table style="margin-top:10px"><tbody>${D.slots.map((s,i)=>{const id=opt.assign[i];return `<tr><td><span class="pos">${esc(s)}</span></td><td>${id?nm(id)+injTxt(id):'<span class="mute">Empty</span>'}</td><td class="n">${id?f1(evOf(id)):''}</td></tr>`}).join('')}</tbody></table>
+    ${isCur?(ins.length?`<h3 style="margin-top:14px">Moves to make in Sleeper</h3><ul class="moves">${ins.map((x,i)=>`<li>Start <b>${nm(x)}</b>${outs[i]?` over ${nm(outs[i])}`:''}</li>`).join('')}</ul><p class="mute">Only swap players whose game hasn't started yet. Slots may need reshuffling, so match the slot list above.</p>`:'<p class="good" style="font-weight:600">Your current starters are already the best set.</p>'):''}
+   </div>
+   ${res.length?`<div class="card"><h3>Injured reserve</h3>${res.map(id=>`<div>${nm(id)}${injTxt(id)}</div>`).join('')}</div>`:''}
+   </div>
+   <div class="card"><h2>Your roster this week</h2>
+   <p class="mute">Wk EV is each player's expected lock-in score from here on, so it rises with games left. Sorted best first.</p>
+   <div class="scroll"><table class="stack"><thead><tr><th>Player</th><th>Games</th><th class="n">FP/G</th><th class="n">Wk EV</th>${isCur?'<th>Lock call</th><th>Locked</th>':''}</tr></thead><tbody>
+   ${rows.map(x=>`<tr class="${recSet.has(x.id)?'mine':''}"><td><b>${nm(x.id)}</b>${injTxt(x.id)}<div class="mute">${posTxt(x.id)} · ${esc(D.players[x.id]?.t||'FA')}${recSlot[x.id]?' · start at '+esc(recSlot[x.id]):''}</div></td><td>${x.w?chips(x.w):''}</td><td class="n">${f1(D.m[x.id]?.fpg)}</td><td class="n"><b>${f1(x.ev)}</b></td>
+     ${isCur?`<td class="call ${x.st?.cls||''}">${x.st?esc(x.st.call):'<span class="mute">Bench</span>'}</td><td>${curSet.has(x.id)?`<label class="ck"><input type="checkbox" data-lock="${esc(x.id)}"${lockState(x.id,pts[x.id],true)?' checked':''}> Locked</label>`:''}</td>`:''}</tr>`).join('')}
+   </tbody></table></div></div></div>`;
+  $('lwk').onchange=e=>{ls.set('dnba_lwk',e.target.value);renderLineup()};
+  el.querySelectorAll('[data-lock]').forEach(c=>c.onchange=()=>{const k=D.week+':'+c.dataset.lock;D.locks[k]=c.checked?1:0;ls.set('dnba_locks',D.locks);renderLineup();renderMatchup()});
+}
+
+function renderFA(){
+  const q=$('faq').value.trim().toLowerCase(),pos=$('fapos').value,sort=$('fasort').value,healthy=$('fahealthy').checked;
+  const myIds=activeIds(D.me);
+  const key={wk:id=>D.wk[id]?.plan.ev??0,ros:id=>D.m[id].fpg,dyn:id=>D.m[id].value,l2w:id=>D.m[id].l2w??-1,adds:id=>D.adds[id]||0}[sort];
+  const myKey=sort==='wk'?(id=>D.wk[id]?.plan.ev??0):sort==='dyn'?(id=>D.m[id]?.value||0):(id=>D.m[id]?.fpg||0);
+  const pick=sort==='dyn'?(id=>D.m[id]?.value||0):(id=>D.m[id]?.fpg||0);
+  let worst=null;for(const id of myIds){if(!worst||pick(id)<pick(worst))worst=id}
+  const list=Object.keys(D.m).filter(id=>{const p=D.players[id];if(!p||!p.t||D.rostered[id]||!D.m[id])return false;
+    if(pos&&!(p.pos||[]).includes(pos))return false;if(healthy&&/Out|IR|Sus/i.test(p.inj||''))return false;
+    if(q&&!p.n.toLowerCase().includes(q))return false;return D.m[id].fpg>0||D.adds[id]}).sort((a,b)=>key(b)-key(a)).slice(0,60);
+  $('fanote').textContent=worst?`“vs drop” compares each free agent with your weakest active player, ${D.players[worst]?.n} (${f1(myKey(worst))} on this measure). Positive means the pickup is better.`:'';
+  $('fatable').innerHTML=`<thead><tr><th>Player</th><th class="n">FP/G</th><th class="n">ROS proj</th><th class="n">Last 2 wks</th><th>This week</th><th class="n">Wk EV</th><th class="n">Value</th><th class="n">Age</th><th class="n">Adds 24h</th><th class="n">vs drop</th></tr></thead><tbody>
+  ${list.map(id=>{const m=D.m[id],w=D.wk[id];const d=worst?myKey(id)-myKey(worst):0;return `<tr><td><b>${nm(id)}</b>${injTxt(id)}<div class="mute">${posTxt(id)} · ${esc(D.players[id].t)}</div></td><td class="n">${f1(m.sfpg)}</td><td class="n">${f1(m.pfpg)}</td><td class="n">${f1(m.l2w)}</td><td>${w?chips(w):''}</td><td class="n"><b>${f1(w?.plan.ev)}</b></td><td class="n">${f1(m.value)}</td><td class="n">${esc(m.age??'–')}</td><td class="n">${esc(D.adds[id]||'')}</td><td class="n ${d>0?'good':'mute'}">${d>0?'+':''}${f1(d)}</td></tr>`}).join('')}</tbody>`;
+}
+
+function renderTrades(){
+  const el=$('v-trades');const others=D.rosters.filter(r=>r.roster_id!==D.me.roster_id);
+  const sel=ls.get('dnba_tteam',others[0].roster_id);const them=others.find(r=>r.roster_id===sel)||others[0];
+  const give=new Set(ls.get('dnba_tgive',[])),get=new Set(ls.get('dnba_tget',[]));
+  [...give].forEach(x=>{if(!(D.me.players||[]).includes(x))give.delete(x)});[...get].forEach(x=>{if(!(them.players||[]).includes(x))get.delete(x)});
+  const val=id=>D.m[id]?.value||0;
+  const list=(r,set,tag)=>(r.players||[]).slice().sort((a,b)=>val(b)-val(a)).map(id=>`<label class="ck"><input type="checkbox" data-${tag}="${esc(id)}"${set.has(id)?' checked':''}><span style="flex:1">${nm(id)}${injTxt(id)} <span class="mute">${posTxt(id)} · ${esc(D.m[id]?.age??'')}</span></span><span class="mute">${f1(D.m[id]?.fpg)} FP/G · <b>${f1(val(id))}</b></span></label>`).join('');
+  let verdict='';
+  if(give.size||get.size){
+    const gv=[...give].reduce((a,x)=>a+val(x),0),rv=[...get].reduce((a,x)=>a+val(x),0);
+    const myA=activeIds(D.me),thA=activeIds(them);
+    const myAfter=[...myA.filter(x=>!give.has(x)),...get],thAfter=[...thA.filter(x=>!get.has(x)),...give];
+    const dMe=rosStrength(myAfter)-rosStrength(myA),dThem=rosStrength(thAfter)-rosStrength(thA);
+    const net=rv-gv;const ok=net>=-3&&dMe>=-1;
+    verdict=`<div class="card"><div class="verdict ${net>=0?'good':'bad'}">${net>=3?'You win this trade':net>=-3?'Fair trade':'You lose value'} (${net>=0?'+':''}${f1(net)} value)</div>
+     <div class="kpis"><div><b>${f1(gv)}</b><span>Value you give</span></div><div><b>${f1(rv)}</b><span>Value you get</span></div>
+     <div><b class="${dMe>=0?'good':'bad'}">${dMe>=0?'+':''}${f1(dMe)}</b><span>Your starting lineup, FP per game</span></div>
+     <div><b class="${dThem>=0?'good':'bad'}">${dThem>=0?'+':''}${f1(dThem)}</b><span>Their starting lineup, FP per game</span></div></div>
+     <p class="mute">${dThem>=0&&net<=3?'This helps them too, so it has a real chance of being accepted.':dThem<0?'It weakens their lineup, so expect pushback.':'They give up more value than they get; sell it on fit.'} Value uses your “${esc($('cfgMode').selectedOptions[0].text)}” outlook (Setup tab). Roster sizes aren't checked, so make sure both sides stay within 18 players.</p></div>`;
+  }
+  el.innerHTML=`<div class="card"><h2>Trade analyzer</h2><div class="row"><label for="tteam">Trade with</label><select id="tteam">${others.map(r=>`<option value="${r.roster_id}"${r.roster_id===them.roster_id?' selected':''}>${esc(D.teamName(r.roster_id))}</option>`).join('')}</select><button id="tclear">Clear</button></div></div>
+   ${verdict}
+   <div class="vs"><div class="card"><h3>You give</h3>${list(D.me,give,'give')}</div><div class="card"><h3>You get from ${esc(D.teamName(them.roster_id))}</h3>${list(them,get,'get')}</div></div>
+   <div class="card"><h2>Trade ideas</h2><p class="mute">One-for-one swaps across the league that improve your starting lineup where the other team gets back at least 85% of the value it gives and its lineup barely changes or improves. Ranked by how much your lineup gains.</p><div id="ideas"><button id="findIdeas" class="pri">Find trade ideas</button></div></div>`;
+  $('tteam').onchange=e=>{ls.set('dnba_tteam',+e.target.value);ls.set('dnba_tget',[]);renderTrades()};
+  $('tclear').onclick=()=>{ls.set('dnba_tgive',[]);ls.set('dnba_tget',[]);renderTrades()};
+  el.querySelectorAll('[data-give]').forEach(c=>c.onchange=()=>{c.checked?give.add(c.dataset.give):give.delete(c.dataset.give);ls.set('dnba_tgive',[...give]);renderTrades()});
+  el.querySelectorAll('[data-get]').forEach(c=>c.onchange=()=>{c.checked?get.add(c.dataset.get):get.delete(c.dataset.get);ls.set('dnba_tget',[...get]);renderTrades()});
+  $('findIdeas').onclick=()=>{$('ideas').innerHTML='<p class="mute">Searching…</p>';setTimeout(findIdeas,30)};
+}
+function findIdeas(){
+  const myA=activeIds(D.me);const base=rosStrength(myA);const val=id=>D.m[id]?.value||0;const out=[];
+  for(const r of D.rosters){if(r.roster_id===D.me.roster_id)continue;const thA=activeIds(r);const tb=rosStrength(thA);
+    for(const a of myA){for(const b of thA){
+      const vg=val(a),vr=val(b);if(vr<1&&vg<1)continue;if(vg<vr*0.85)continue;
+      const dMe=rosStrength([...myA.filter(x=>x!==a),b])-base;if(dMe<=0.3)continue;
+      const dTh=rosStrength([...thA.filter(x=>x!==b),a])-tb;if(dTh<-1.5)continue;
+      out.push({a,b,r:r.roster_id,dMe,dTh,net:vr-vg})}}}
+  out.sort((x,y)=>y.dMe-x.dMe);
+  const top=out.slice(0,15);
+  $('ideas').innerHTML=top.length?`<div class="scroll"><table class="stack"><thead><tr><th>Give</th><th>Get</th><th>Team</th><th class="n">Your lineup</th><th class="n">Their lineup</th><th class="n">Value for you</th><th></th></tr></thead><tbody>${top.map((t,i)=>`<tr><td>${nm(t.a)}</td><td><b>${nm(t.b)}</b></td><td>${esc(D.teamName(t.r))}</td><td class="n good">+${f1(t.dMe)}</td><td class="n">${t.dTh>=0?'+':''}${f1(t.dTh)}</td><td class="n">${t.net>=0?'+':''}${f1(t.net)}</td><td><button data-idea="${i}">Load</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">No clean one-for-one upgrades right now. Try a different outlook in Setup.</p>';
+  document.querySelectorAll('[data-idea]').forEach(b=>b.onclick=()=>{const t=top[+b.dataset.idea];ls.set('dnba_tteam',t.r);ls.set('dnba_tgive',[t.a]);ls.set('dnba_tget',[t.b]);renderTrades();scrollTo({top:0})});
+}
+
+function renderLeague(){
+  const el=$('v-league');
+  const rows=D.rosters.map(r=>{const s=r.settings;const pf=s.fpts+(s.fpts_decimal||0)/100,pa=s.fpts_against+(s.fpts_against_decimal||0)/100,pp=s.ppts+(s.ppts_decimal||0)/100;
+    return{r,w:s.wins,l:s.losses,pf,pa,pp,eff:pp?pf/pp*100:0,str:rosStrength(activeIds(r)),val:(r.players||[]).reduce((a,x)=>a+(D.m[x]?.value||0),0)}});
+  rows.sort((a,b)=>b.w-a.w||b.pf-a.pf);
+  const maxS=Math.max(...rows.map(x=>x.str)),minS=Math.min(...rows.map(x=>x.str));
+  el.innerHTML=`<div class="card"><h2>Standings and power</h2><p class="mute">“Lineup” is each team's best starting eight by FP per game right now. “Roster value” sums dynasty value across the whole roster. Top 8 make the playoffs (week ${D.league.settings.playoff_week_start}); trade deadline is week ${D.league.settings.trade_deadline}.</p>
+  <div class="scroll"><table class="stack"><thead><tr><th>#</th><th>Team</th><th class="n">W-L</th><th class="n">PF</th><th class="n">PA</th><th class="n">Max PF</th><th class="n">Lineup</th><th style="width:22%">Lineup strength</th><th class="n">Roster value</th></tr></thead><tbody>
+  ${rows.map((x,i)=>`<tr class="${x.r.roster_id===D.me.roster_id?'mine':''}"><td>${i+1}</td><td><b>${esc(D.teamName(x.r.roster_id))}</b></td><td class="n">${x.w}-${x.l}</td><td class="n">${f1(x.pf)}</td><td class="n">${f1(x.pa)}</td><td class="n">${f1(x.pp)}</td><td class="n">${f1(x.str)}</td><td><div class="bar" style="margin:0"><i style="width:${Math.round(8+92*(x.str-minS)/((maxS-minS)||1))}%"></i></div></td><td class="n">${f1(x.val)}</td></tr>`).join('')}
+  </tbody></table></div></div>`;
+}
+
+function renderAll(){
+  build();
+  const s=D.me.settings;$('title').textContent=D.teamName(D.me.roster_id);
+  $('subtitle').textContent=`${D.league.name} · ${s.wins}-${s.losses} · Week ${D.week} · Lock-in mode`;
+  for(const f of[renderMatchup,renderLineup,renderFA,renderLeague])try{f()}catch(e){console.error(e)}
+  if(!$('v-trades').innerHTML)try{renderTrades()}catch(e){console.error(e)}
+}
+
+/* ---------- routing & refresh ---------- */
+function route(){const v=(location.hash||'#matchup').slice(1);document.querySelectorAll('main>section').forEach(s=>s.classList.toggle('hide',s.id!=='v-'+v));document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));if(v==='trades'&&D.me)renderTrades()}
+addEventListener('hashchange',route);route();
+const setStatus=(c,t)=>{$('dot').className='dot '+c;$('upd').textContent=t};
+let busy=false;
+async function tick(force){
+  if(busy)return;busy=true;setStatus('busy','Updating…');
+  try{
+    if(force||!slowT||Date.now()-slowT>15*60e3)await loadSlow();
+    await loadFast();renderAll();
+    setStatus('',`Live · updated ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}`);
+  }catch(e){console.error(e);setStatus('err','Update failed, retrying: '+e.message)}
+  busy=false;
+}
+$('refresh').onclick=()=>tick(true);
+['faq','fapos','fasort','fahealthy'].forEach(i=>$(i).addEventListener('input',()=>D.me&&renderFA()));
+$('cfgLeague').value=cfg.league;$('cfgUser').value=cfg.user;$('cfgMode').value=cfg.mode;
+$('cfgSave').onclick=()=>{ls.set('dnba_cfg',{league:$('cfgLeague').value.trim(),user:$('cfgUser').value.trim(),mode:$('cfgMode').value});location.reload()};
+tick(true);setInterval(()=>{if(!document.hidden)tick(false)},60e3);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-fastT>60e3)tick(false)});
+}
+</script>
+</body>
+</html>
