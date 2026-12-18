@@ -529,7 +529,9 @@ function renderTrades(){
   el.innerHTML=`<div class="card"><h2>Trade analyzer</h2><div class="row"><label for="tteam">Trade with</label><select id="tteam">${others.map(r=>`<option value="${r.roster_id}"${r.roster_id===them.roster_id?' selected':''}>${esc(D.teamName(r.roster_id))}</option>`).join('')}</select><button id="tclear">Clear</button></div></div>
    ${verdict}
    <div class="vs"><div class="card"><h3>You give</h3>${list(D.me,give,'give')}</div><div class="card"><h3>You get from ${esc(D.teamName(them.roster_id))}</h3>${list(them,get,'get')}</div></div>
-   <div class="card"><h2>Trade ideas</h2><p class="mute">One-for-one swaps across the league that improve your starting lineup where the other team gets back at least 85% of the value it gives and its lineup barely changes or improves. Ranked by how much your lineup gains.</p><div id="ideas"><button id="findIdeas" class="pri">Find trade ideas</button></div></div>`;
+   <div class="card"><h2>Trade ideas</h2><p class="mute">Deals that make your team better where the other side gets back at least 85% of the value it gives and its starting lineup barely changes or improves, so they have a real reason to say yes. Pick one team to also see two-for-one deals.</p>
+   <div class="row"><select id="ideaScope" aria-label="Find trades with">${(()=>{const sc=ls.get('dnba_iscope','all');return `<option value="all"${sc==='all'?' selected':''}>All teams (one-for-one)</option>`+others.map(r=>`<option value="${r.roster_id}"${String(sc)===String(r.roster_id)?' selected':''}>${esc(D.teamName(r.roster_id))}</option>`).join('')})()}</select><button id="findIdeas" class="pri">Find trade ideas</button></div><div id="ideas"></div></div>`;
+  $('ideaScope').onchange=e=>{ls.set('dnba_iscope',e.target.value);$('ideas').innerHTML=''};
   $('tteam').onchange=e=>{ls.set('dnba_tteam',+e.target.value);ls.set('dnba_tget',[]);renderTrades()};
   $('tclear').onclick=()=>{ls.set('dnba_tgive',[]);ls.set('dnba_tget',[]);renderTrades()};
   el.querySelectorAll('[data-give]').forEach(c=>c.onchange=()=>{c.checked?give.add(c.dataset.give):give.delete(c.dataset.give);ls.set('dnba_tgive',[...give]);renderTrades()});
@@ -537,17 +539,27 @@ function renderTrades(){
   $('findIdeas').onclick=()=>{$('ideas').innerHTML='<p class="mute">Searching…</p>';setTimeout(findIdeas,30)};
 }
 function findIdeas(){
+  const scope=ls.get('dnba_iscope','all');const single=scope!=='all';
   const myA=activeIds(D.me);const base=rosStrength(myA);const val=id=>D.m[id]?.value||0;const out=[];
-  for(const r of D.rosters){if(r.roster_id===D.me.roster_id)continue;const thA=activeIds(r);const tb=rosStrength(thA);
-    for(const a of myA){for(const b of thA){
-      const vg=val(a),vr=val(b);if(vr<1&&vg<1)continue;if(vg<vr*0.85)continue;
-      const dMe=rosStrength([...myA.filter(x=>x!==a),b])-base;if(dMe<=0.3)continue;
-      const dTh=rosStrength([...thA.filter(x=>x!==b),a])-tb;if(dTh<-1.5)continue;
-      out.push({a,b,r:r.roster_id,dMe,dTh,net:vr-vg})}}}
-  out.sort((x,y)=>y.dMe-x.dMe);
-  const top=out.slice(0,15);
-  $('ideas').innerHTML=top.length?`<div class="scroll"><table class="stack"><thead><tr><th>Give</th><th>Get</th><th>Team</th><th class="n">Your lineup</th><th class="n">Their lineup</th><th class="n">Value for you</th><th></th></tr></thead><tbody>${top.map((t,i)=>`<tr><td>${nm(t.a)}</td><td><b>${nm(t.b)}</b></td><td>${esc(D.teamName(t.r))}</td><td class="n good">+${f1(t.dMe)}</td><td class="n">${t.dTh>=0?'+':''}${f1(t.dTh)}</td><td class="n">${t.net>=0?'+':''}${f1(t.net)}</td><td><button data-idea="${i}">Load</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mute">No clean one-for-one upgrades right now. Try a different outlook in Setup.</p>';
-  document.querySelectorAll('[data-idea]').forEach(b=>b.onclick=()=>{const t=top[+b.dataset.idea];ls.set('dnba_tteam',t.r);ls.set('dnba_tgive',[t.a]);ls.set('dnba_tget',[t.b]);renderTrades();scrollTo({top:0})});
+  const sum=a=>a.reduce((t,x)=>t+val(x),0);
+  const pairs=a=>{const o=[];for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)o.push([a[i],a[j]]);return o};
+  for(const r of D.rosters){if(r.roster_id===D.me.roster_id)continue;if(single&&String(r.roster_id)!==String(scope))continue;
+    const thA=activeIds(r);const tb=rosStrength(thA);
+    const deals=[];for(const a of myA)for(const b of thA)deals.push([[a],[b]]);
+    if(single){const myP=pairs(myA),thP=pairs(thA);for(const g of myP)for(const b of thA)deals.push([g,[b]]);for(const a of myA)for(const t of thP)deals.push([[a],t])}
+    for(const[give,get]of deals){
+      const vg=sum(give),vr=sum(get);if(vr<1&&vg<1)continue;if(vg<vr*0.85)continue;
+      const myAfter=[...myA.filter(x=>!give.includes(x)),...get];
+      const dMe=rosStrength(myAfter)-base;const net=vr-vg;const score=dMe*4+net;if(score<=1||dMe<-0.5)continue;
+      const dTh=rosStrength([...thA.filter(x=>!get.includes(x)),...give])-tb;if(dTh<-1.5)continue;
+      let drop=null;if(get.length>give.length){drop=myAfter.filter(x=>!get.includes(x)).sort((x,y)=>(D.m[x]?.fpg||0)-(D.m[y]?.fpg||0))[0]}
+      out.push({give,get,r:r.roster_id,dMe,dTh,net,score,drop})}}
+  out.sort((x,y)=>y.score-x.score);
+  // keep variety: at most 3 ideas per target player
+  const seen={},top=[];for(const t of out){const k=t.get.join();seen[k]=(seen[k]||0)+1;if(seen[k]<=3)top.push(t);if(top.length>=(single?20:15))break}
+  const names=a=>a.map(nm).join(' + ');
+  $('ideas').innerHTML=top.length?`<div class="scroll"><table class="stack"><thead><tr><th>Give</th><th>Get</th>${single?'':'<th>Team</th>'}<th class="n">Your lineup</th><th class="n">Their lineup</th><th class="n">Value for you</th><th></th></tr></thead><tbody>${top.map((t,i)=>`<tr><td>${names(t.give)}</td><td><b>${names(t.get)}</b>${t.drop?`<div class="mute">You'd drop ${nm(t.drop)}</div>`:t.give.length>t.get.length?'<div class="mute">Opens a roster spot for you</div>':''}</td>${single?'':`<td>${esc(D.teamName(t.r))}</td>`}<td class="n ${t.dMe>=0?'good':'bad'}">${t.dMe>=0?'+':''}${f1(t.dMe)}</td><td class="n">${t.dTh>=0?'+':''}${f1(t.dTh)}</td><td class="n ${t.net>=0?'good':'bad'}">${t.net>=0?'+':''}${f1(t.net)}</td><td><button data-idea="${i}">Load</button></td></tr>`).join('')}</tbody></table></div><p class="mute">Ranked by starting-lineup gain (×4) plus value gained. Lineup changes are FP per game for the rest of the season.</p>`:`<p class="mute">No deals ${single?'with this team ':''}that help you without hurting them right now. Try another team or a different outlook in Setup.</p>`;
+  document.querySelectorAll('[data-idea]').forEach(b=>b.onclick=()=>{const t=top[+b.dataset.idea];ls.set('dnba_tteam',t.r);ls.set('dnba_tgive',t.give);ls.set('dnba_tget',t.get);renderTrades();scrollTo({top:0})});
 }
 
 function renderLeague(){
