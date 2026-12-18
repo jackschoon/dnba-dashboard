@@ -159,6 +159,7 @@ th.lgsk{cursor:pointer;user-select:none;white-space:nowrap}th.lgsk:hover,th.lgsk
     <ul class="mute">
       <li><b>FP/G</b> is fantasy points per game in your league's scoring (pts 0.5, 3PM 0.5, reb 1, ast 1, stl 2, blk 2, TO −1, DD/TD +2, 40/50-pt bonus +2, tech/flagrant −2).</li>
       <li><b>Value</b> blends this season's FP/G with Sleeper's rest-of-season projection, measured above replacement level (about the 180th best player, roughly the last man on a 14-team roster), and adjusted for age by your team outlook. For Balanced and Rebuild it also blends in market value from Sleeper's dynasty ADP (25% and 50%), so young prospects aren't judged on this season's stats alone.</li>
+      <li><b>Injuries</b> are handled cautiously. Return dates come from Sleeper's game projections, which skip games a player is expected to miss. Rest-of-season FP/G for lineups, trades and pickups is cut by the share of remaining games he's expected to miss, never more than 30%. Value is cut by at most 12%. Out players' projected games count at 85% in case of a setback, and GTD/DTD games at 95%.</li>
       <li><b>Lock-in value (Wk EV)</b> is what a player is expected to give you this week if you lock his best game smartly. With more games left you can afford to wait for a big night, so a 4-game player is worth more than a 2-game player with the same average.</li>
       <li><b>Lock call</b>: after a game ends, lock it if the score beats what you'd expect by waiting for his remaining games. The threshold shown is exactly that expected value.</li>
       <li>Sleeper's public data doesn't flag locks. Sleeper's servers sometimes disagree about locks for a while, so the page asks three times and keeps any score that shows one. It detects a lock when a player's counted score matches an earlier game instead of his latest; when it can't tell, click the game you locked on the Matchup or Lineup tab (this page only). Sleeper never lets you unlock or go back to an earlier game once a later one starts. A game he sits out (DNP) counts as 0 if you haven't locked, so lock before a game he'll miss.</li>
@@ -264,6 +265,21 @@ function build(){
     const r=rec[id];const l2w=r&&r.length?r.reduce((a,c)=>a+c,0)/r.length:null;
     D.m[id]={sfpg,pfpg,fpg:b,gp,l2w,adp:pj?.adp_dynasty??null,min:gp?(s.min||0)/gp:null};
   }
+  // injury availability (cautious): Sleeper leaves per-game projections blank for games a player is expected to miss
+  D.injI={};
+  const HARD=/Out|IR|Sus/i,SOFT=/GTD|DTD|Quest|Doubt|Day/i;
+  for(const id of ids){
+    const st=D.players[id]?.inj;const team=D.players[id]?.t;if(!st||!team||!(HARD.test(st)||SOFT.test(st)))continue;
+    const hard=HARD.test(st);
+    const fut=[[D.week,D.wProj],[D.week+1,D.nProj]].flatMap(([w,pr])=>((D.byTeamWeek[w]?.[team])||[]).filter(g=>g.status==='pre_game').map(g=>{const pj=pr[id]?.[g.game_id];return{date:g.date,has:!!(pj&&fp(pj)>0)}}));
+    const iB=fut.findIndex(g=>g.has);
+    let left=0;for(const[w,t]of Object.entries(D.byTeamWeek))if(+w>=D.week)left+=(t[team]||[]).filter(g=>g.status==='pre_game').length;
+    // games missed: known blanks; if blank through next week, add a modest default (3 games for Out, 8 for IR)
+    const missed=iB>=0?iB:hard?fut.length+(/IR/i.test(st)?8:3):0; // GTD/DTD with no projections: assume nothing missed
+    const share=left?Math.min(1,missed/left):0;
+    const avail=1-Math.min(0.3,share+(hard?0:0.03)); // never more than a 30% cut
+    D.injI[id]={st,hard,back:iB>0?fut[iB].date:null,long:hard&&iB<0&&fut.length>0,missed,avail};
+  }
   // replacement level & value
   const sorted=Object.values(D.m).map(x=>x.fpg).sort((a,b)=>b-a);
   const nTeams=D.league.settings.num_teams||D.rosters.length;
@@ -274,6 +290,7 @@ function build(){
     const age=D.players[id]?.age;const am=ageMult(age);
     const base=100*Math.pow(Math.max(0,x.fpg-D.repl)/(D.top-D.repl),1.35);x.base=base;
     const prod=base*(1+w*(am-1));x.market=x.adp!=null?100*Math.pow(Math.max(0,250-x.adp)/250,2.5):0;x.value=prod*(1-0.5*w)+x.market*0.5*w;x.age=age;
+    const ii=D.injI[id];x.fpgR=x.fpg*(ii?ii.avail:1);if(ii)x.value*=1-Math.min(0.12,(1-ii.avail)*0.5*(1-0.5*w)); // value cut capped at 12%
   }
   // weekly lock-in for current + next week
   D.wk={};D.nwk={};
@@ -286,7 +303,7 @@ function weekInfo(id,week,proj){
   const list=games.map(g=>{
     const st=week===D.week?D.wStats[id]?.[g.game_id]:null;const pj=proj[id]?.[g.game_id];
     const status=g.status;const played=!!(st&&st.min>0);const actual=played?fp(st):(status==='complete'?0:null);
-    let mean=pj&&Object.keys(pj).length?fp(pj):(out?0:m.fpg*0.95);if(out&&week!==D.week)mean*=0.5;
+    let mean=pj&&Object.keys(pj).length?fp(pj):(out?0:m.fpg*0.95);if(out)mean*=0.85;else if(/GTD|DTD|Quest|Doubt|Day/i.test(p?.inj||''))mean*=0.95;
     const opp=g.home.team===team?g.away.team:'@'+g.home.team;
     return{gid:g.game_id,date:g.date,status,actual,mean,opp,played};
   });
@@ -321,12 +338,15 @@ function optimize2(ids,valFn,fixed){
   return{assign,total};
 }
 const activeIds=r=>(r.players||[]).filter(p=>!(r.reserve||[]).includes(p));
-const rosStrength=ids=>optimize2(ids,id=>D.m[id]?.fpg||0).total;
+const rosStrength=ids=>optimize2(ids,id=>D.m[id]?.fpgR??D.m[id]?.fpg??0).total;
 
 /* ---------- rendering helpers ---------- */
 const nm=id=>esc(D.players[id]?.n||id);
 const posTxt=id=>esc((D.players[id]?.pos||[]).join('/'));
-const injTxt=id=>{const i=D.players[id]?.inj;return i?` <span class="inj">${esc(i)}</span>`:''};
+const injTxt=id=>{const i=D.players[id]?.inj;if(!i)return'';const ii=D.injI?.[id];const dl=d=>new Date(d+'T12:00:00').toLocaleDateString([],{weekday:'short',month:'numeric',day:'numeric'});
+  const extra=ii?.back?` · back ~${dl(ii.back)}`:ii?.long?' · out 2+ wks':'';
+  const tip=ii?.back?'Estimated from Sleeper projections, which skip the games he is expected to miss':ii?.long?'Sleeper projects no games for him this week or next':'';
+  return ` <span class="inj"${tip?` title="${tip}"`:''}>${esc(i)}${extra}</span>`};
 function chips(info,pickId,lockGid){
   return info.list.map(g=>{const d=new Date(g.date+'T12:00:00');const day=d.toLocaleDateString(undefined,{weekday:'short'});
     if(g.status==='complete'){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;const on=lockGid===g.gid;
@@ -530,7 +550,7 @@ function dropOptions(fa,withWeek){
   const ir=new Set(D.me.reserve||[]);
   return(D.me.players||[]).filter(d=>!ir.has(d)).map(d=>{const after=[...act.filter(x=>x!==d),fa];
     const ros=rosStrength(after)-base;const val=(D.m[fa]?.value||0)-(D.m[d]?.value||0);
-    const wk=withWeek?weekPlanTotal(after,d)-wBase:null;const dep=(D.m[fa]?.fpg||0)-(D.m[d]?.fpg||0);
+    const wk=withWeek?weekPlanTotal(after,d)-wBase:null;const dep=(D.m[fa]?.fpgR||0)-(D.m[d]?.fpgR||0);
     return{d,ros,val,wk,dep,net:ros*4+val+dep*0.5+(withWeek?wk*0.5:0)}}).sort((a,b)=>b.net-a.net);
 }
 function renderAdvisor(){
