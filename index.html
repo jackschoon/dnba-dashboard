@@ -124,7 +124,7 @@ label.tpl{gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}label.tpl
 .sbr b{font-family:"Inter Tight";font-size:20px;font-weight:600;color:var(--mute)}.sbr b.lead{color:var(--ink);font-weight:700}.sbr.big2 b{font-size:30px}
 .sbh{padding-top:0}.sbh h3{font-size:17px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sbp{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;font-size:14px}.sbp b{font-family:"Inter Tight";font-size:22px}.sbbar{margin-top:6px}
-.chip.inel{text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.45;cursor:not-allowed}.lgc{display:none}tr.cut td{border-bottom:2px dashed var(--red)}
+.chip.inel{text-decoration:line-through;text-decoration-thickness:1.5px;opacity:.45;cursor:not-allowed}.pct{flex-wrap:wrap}.pcl{flex:1 0 100%;font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}.pc.opp .pcl{text-align:right}.pct.live .pco span{color:var(--red);font-weight:600}.lgc{display:none}tr.cut td{border-bottom:2px dashed var(--red)}
 @media(min-width:0){.lgt{display:none}.lgc{display:grid;gap:10px;margin-top:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,290px),1fr))}.lgcut{grid-column:1/-1}.lkt{display:none}
 .lgi{background:var(--chip);border-radius:10px;padding:10px 12px;border-left:4px solid transparent}.lgi.mine{border-left-color:var(--red);background:light-dark(#fff3f2,#2b1c1b)}
 .lgh{display:flex;align-items:center;gap:10px}.lgr{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:13px;background:var(--panel);color:var(--mute)}.lgi.po .lgr{background:var(--ink);color:var(--panel)}
@@ -261,6 +261,14 @@ function whenTxt(G,date){let iso=tipOf(G);if(iso&&/T\d\d:\d\dZ$/.test(iso))iso=i
   const d=new Date(iso),now=new Date();const tm=d.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}).replace(' ','').toLowerCase();
   const same=(a,b)=>a.toDateString()===b.toDateString();
   return (same(d,now)?'Today':d.toLocaleDateString(undefined,{weekday:'short'}))+' '+tm}
+/* Live game clock from ESPN (Sleeper's feed has scores but no clock). Only fetched while games are live. */
+async function loadLive(){
+  const live=(D.sched||[]).filter(g=>g.status!=='pre_game'&&g.status!=='complete');if(!live.length){D.clock={};return}
+  try{const days=[...new Set(live.map(g=>g.date))];const js=await Promise.all(days.map(d=>fetch(`https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=${d.replaceAll('-','')}`).then(x=>x.ok?x.json():null).catch(()=>null)));
+    const c={};for(const j of js)for(const e of j?.events||[]){const k=Object.keys(parseEspn({events:[e]}))[0];const st=e.competitions?.[0]?.status;if(k&&st)c[k]=st.type?.state==='in'?(st.type.shortDetail||''):''}
+    D.clock=c}catch(e){}
+}
+const clockOf=G=>G&&D.clock?.[`${G.date}|${G.away?.team}|${G.home?.team}`];
 async function loadSlow(){
   const st=await getJ('/v1/state/nba');D.state=st;D.season=st.season;D.week=st.week||st.display_week;
   const[league,users,sStats,sProj,wProj,nProj,sched,adds]=await Promise.all([
@@ -294,6 +302,7 @@ async function loadFast(){
 
 /* ---------- derived model ---------- */
 function build(){
+  for(const g of D.sched||[])if(g.status!=='pre_game'&&g.status!=='complete')g.status='in_progress'; // Sleeper says in_game
   D.games={};for(const g of D.sched){D.games[g.game_id]=g}
   D.byTeamWeek={};
   for(const g of D.sched){for(const side of['home','away']){const t=g[side]?.team;if(!t)continue;((D.byTeamWeek[g.week]??={})[t]??=[]).push(g)}}
@@ -400,6 +409,8 @@ const injTxt=id=>{const i=D.players[id]?.inj;if(!i)return'';const ii=D.injI?.[id
   const extra=ii?.back?` · back ~${dl(ii.back)}`:ii?.long?' · out 2+ wks':'';
   const tip=ii?.back?'Estimated from Sleeper projections, which skip the games he is expected to miss':ii?.long?'Sleeper projects no games for him this week or next':'';
   return ` <span class="inj"${tip?` title="${tip}"`:''}>${esc(i)}${extra}</span>`};
+function statLine(st){if(!st)return'';const n=k=>Math.round(st[k]||0);
+  return `${n('pts')} pts · ${n('reb')} reb · ${n('ast')} ast · ${n('stl')} stl · ${n('blk')} blk · ${n('to')} TO`}
 function chips(info,pickId,lockGid,rid){
   return info.list.map(g=>{const d=new Date(g.date+'T12:00:00');const day=d.toLocaleDateString(undefined,{weekday:'short'});
     if(g.status==='complete'&&rid&&eligible(pickId,rid,g)===false&&lockGid!==g.gid){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;return `<span class="chip inel" title="Played while not in the starting lineup, so it can't be locked">${txt}</span>`}
@@ -482,17 +493,18 @@ function renderMatchup(){
   const short=id=>{const n=D.players[id]?.n||id;const i=n.indexOf(' ');return esc(i>0?n[0]+'. '+n.slice(i+1):n)};
   const vsTxt=o=>o?(o[0]==='@'?'@ '+esc(o.slice(1)):'vs '+esc(o)):'';
   const result=(g,team)=>{const G=D.games[g.gid];if(!G||!G.home||G.home.points==null)return'';const me=G.home.team===team?G.home:G.away,th=G.home.team===team?G.away:G.home;
-    if(g.status==='in_progress')return `Live ${me.points}-${th.points}`;return `${me.points>th.points?'W':me.points<th.points?'L':'T'} ${me.points}-${th.points}`};
+    if(g.status==='in_progress'){const ck=clockOf(G);return `${ck?ck.replace(/ - /,' · '):'Live'} · ${me.points??0}-${th.points??0}`}return `${me.points>th.points?'W':me.points<th.points?'L':'T'} ${me.points}-${th.points}`};
   const cell=(r,isMe)=>{const side=isMe?'':'opp';if(!r||!r.id)return `<div class="pc ${side}"><div class="pch"><span class="mute">Empty</span></div></div>`;
     const w=r.w||{list:[],rem:[]};const team=D.players[r.id]?.t||'';const cg=r.locked?.g||w.live||w.last||null;const ng=w.rem[0]||null;
     const pos=esc((D.players[r.id]?.pos||[]).join(' '));
     const top=cg?`<div class="pco"><b>${vsTxt(cg.opp)}</b><span>${esc(result(cg,team))}</span></div><div class="pcs"><b>${r.locked?'<svg class="lki" viewBox="0 0 16 16" aria-label="Locked"><title>Locked</title><path fill="currentColor" d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h.5Zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0v2Z"/></svg>':''}${cg.status==='complete'&&!cg.played?'DNP':f1(cg.actual??0)}</b><span>${f1(cg.mean)}</span></div>`
       :`<div class="pco"><b class="mute">No game yet</b></div><div class="pcs"><b>-</b></div>`;
+    const stl=cg&&cg.played?statLine(D.wStats[r.id]?.[cg.gid]):'';
     const G=ng&&D.games[ng.gid];
     const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(whenTxt(G,ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
       :`<div class="pcn"><span class="mute">No games left</span><span></span></div>`;
     return `<div class="pc ${side}"><div class="pch"><b>${short(r.id)}</b><div class="pcm">${pos} · ${esc(team)} · proj ${f1(r.s.ev)}</div>${injTxt(r.id)}</div>
-    <div class="pct">${top}</div><div class="mchips">${chips(w,r.id,r.locked?.g.gid,r.rid)}</div>${nxt}
+    <div class="pct${cg?.status==='in_progress'?' live':''}">${top}${stl?`<div class="pcl">${stl}</div>`:''}</div><div class="mchips">${chips(w,r.id,r.locked?.g.gid,r.rid)}</div>${nxt}
     ${isMe&&r.s.call&&r.s.cls!=='lock'?`<div class="call ${r.s.cls||''}">${esc(r.s.call)}</div>`:''}</div>`};
   const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:0)-(b?.id?b.s.ev:0);
     return `<div class="mrow2">${cell(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?cell(b,false):'<div></div>'}</div>`}).join('');
@@ -809,7 +821,7 @@ async function tick(force){
   if(busy)return;busy=true;setStatus('busy','Updating…');
   try{
     if(force||!slowT||Date.now()-slowT>15*60e3)await loadSlow();
-    await Promise.all([loadFast(),syncPull(),loadLineupFile()]);try{recordLineups()}catch(e){console.warn(e)}renderAll();
+    await Promise.all([loadFast(),syncPull(),loadLineupFile()]);await loadLive();try{recordLineups()}catch(e){console.warn(e)}renderAll();
     setStatus('',`Live · updated ${new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit',second:'2-digit'})}`);updSync();
   }catch(e){console.error(e);setStatus('err','Update failed, retrying: '+e.message)}
   busy=false;
@@ -819,7 +831,7 @@ $('refresh').onclick=()=>tick(true);
 $('cfgLeague').value=cfg.league;$('cfgMode').value=cfg.mode;
 $('cfgLink').onclick=async()=>{const u=D.userById?.[$('cfgUser').value];const url=location.origin+location.pathname+'?team='+encodeURIComponent(u?.display_name||$('cfgUser').value)+(cfg.league!==DEF.league?'&league='+encodeURIComponent(cfg.league):'');$('cfgLinkTxt').textContent=url;try{await navigator.clipboard.writeText(url);$('cfgLinkTxt').textContent='Copied: '+url}catch(e){}};
 $('cfgSave').onclick=async()=>{if($('cfgMode').value!==cfg.mode){cfg.mode=$('cfgMode').value;await syncPush()}const lg=$('cfgLeague').value.trim();ls.set('dnba_cfg',{league:lg,user:lg===cfg.league?$('cfgUser').value:'',mode:$('cfgMode').value});if(lg!==cfg.league||$('cfgUser').value!==cfg.user){ls.set('dnba_tteam',null);ls.set('dnba_tgive',[]);ls.set('dnba_tget',[])}location.href=location.pathname+location.hash};
-tick(true);setInterval(()=>{if(!document.hidden)tick(false)},60e3);
+tick(true);setInterval(()=>{if(document.hidden)return;const live=(D.sched||[]).some(g=>g.status==='in_progress');if(live||Date.now()-fastT>=58e3)tick(false)},30e3);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&Date.now()-fastT>60e3)tick(false)});
 }
 </script>
