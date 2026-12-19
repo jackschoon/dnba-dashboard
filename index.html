@@ -411,9 +411,9 @@ const injTxt=id=>{const i=D.players[id]?.inj;if(!i)return'';const ii=D.injI?.[id
   return ` <span class="inj"${tip?` title="${tip}"`:''}>${esc(i)}${extra}</span>`};
 function statLine(st){if(!st)return'';const n=k=>Math.round(st[k]||0);
   return `${n('pts')} pts · ${n('reb')} reb · ${n('ast')} ast · ${n('stl')} stl · ${n('blk')} blk · ${n('to')} TO`}
-function chips(info,pickId,lockGid,rid){
+function chips(info,pickId,lockGid,rid,pid){pid??=pickId;
   return info.list.map(g=>{const d=new Date(g.date+'T12:00:00');const day=d.toLocaleDateString(undefined,{weekday:'short'});
-    if(g.status==='complete'&&rid&&eligible(pickId,rid,g)===false&&lockGid!==g.gid){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;return `<span class="chip inel" title="Played while not in the starting lineup, so it can't be locked">${txt}</span>`}
+    if((g.status==='complete'||g.status==='in_progress')&&rid&&pid&&eligible(pid,rid,g)===false&&lockGid!==g.gid){if(g.status==='in_progress')return `<span class="chip inel" title="Playing while not in the starting lineup, so this game can't count">${esc(day)} LIVE ${g.actual!=null?f1(g.actual):''}</span>`;const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;return `<span class="chip inel" title="Played while not in the starting lineup, so it can't be locked">${txt}</span>`}
     if(g.status==='complete'){const txt=g.played?`${esc(day)} ${f1(g.actual)}`:`${esc(day)} DNP`;const on=lockGid===g.gid;
       const cls=`chip ${g.played?'done':'off'}${on?' lk':''}`;const t=`${esc(g.date)} vs ${esc(g.opp)}`;
       return pickId?`<button type="button" class="${cls}" data-pick="${esc(pickId)}" data-gid="${esc(g.gid)}" aria-pressed="${on}" title="${on?'Locked game. Click to clear':'Click to mark this game as locked'}">${on?'<span class="lkt">Locked · </span>':''}${txt}</button>`:`<span class="${cls}" title="${t}">${on?'<span class="lkt">Locked · </span>':''}${txt}</span>`}
@@ -443,23 +443,27 @@ function lineupLog(rid){const a=D.locks[luKey(rid)],b=D.luFile?.teams?.[rid];if(
 function eligible(id,rid,g){
   const log=lineupLog(rid);if(!log||!log.length)return null;
   let iso=tipOf(D.games[g.gid]);if(iso&&/T\d\d:\d\dZ$/.test(iso))iso=iso.replace('Z',':00Z');
-  const tip=iso?Date.parse(iso):Date.parse(g.date+'T23:00:00Z');
+  const tip=(iso?Date.parse(iso):Date.parse(g.date+'T23:00:00Z'))+15*60e3; // games tip ~10 min after the listed time, and Sleeper locks at the real tip
   let e=null;for(const x of log){if(x[0]<=tip)e=x;else break}
-  if(!e)return null;return e[1].split(',').includes(String(id));
+  if(!e)e=log[0]; // before tracking began, assume the first lineup we saw (a player moved in later can't lock earlier games)
+  return e[1].split(',').includes(String(id));
 }
+/* The game that counts for an unlocked starter: his latest game played while in the lineup. */
+function lastElig(id,rid,w){if(!w)return null;const done=w.list.filter(g=>g.status==='complete'&&eligible(id,rid,g)!==false);return done.length?done[done.length-1]:null}
+function liveElig(id,rid,w){return w?.live&&eligible(id,rid,w.live)!==false?w.live:null}
 function lockedGame(id,rid,mine){
   const w=D.wk[id];if(!w)return null;const done=w.list.filter(g=>g.status==='complete');if(!done.length)return null;
   if(mine){const v=D.locks[D.week+':'+id];if(v==='none')return null;if(typeof v==='string'){const g=done.find(x=>x.gid===v);if(g)return{g,how:'manual'}}}
   return null;
 }
-function counted(id,lk){const w=D.wk[id];if(lk)return lk.g.actual;if(!w)return 0;if(w.live)return w.live.actual||0;return w.last?(w.last.actual||0):0}
+function counted(id,lk,rid){rid??=D.me.roster_id;const w=D.wk[id];if(lk)return lk.g.actual;if(!w)return 0;const lv=liveElig(id,rid,w);if(lv)return lv.actual||0;const l=lastElig(id,rid,w);return l?(l.actual||0):0}
 function starterEV(id,lk,rid){
   const w=D.wk[id];if(!w)return{ev:0,call:'',th:null};
   const day=g=>new Date(g.date+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
   if(lk)return{ev:lk.g.actual,call:`Locked: ${day(lk.g)} ${f1(lk.g.actual)}${lk.how==='auto'?' (from Sleeper)':''}`,cls:'lock'};
   if(w.live)return{ev:Math.max(w.live.actual||0,w.plan.ev??0)*0.5+(w.live.mean)*0.5,call:'Game in progress',cls:''};
-  const W=w.plan.ev;const lastOk=!(w.last&&eligible(id,rid??D.me.roster_id,w.last)===false);const c=w.last&&lastOk?(w.last.actual||0):null;
-  if(c!=null&&W==null)return{ev:c,call:'Last game counts',cls:''};
+  const W=w.plan.ev;const lastOk=!(w.last&&eligible(id,rid??D.me.roster_id,w.last)===false);const c=w.last&&lastOk?(w.last.actual||0):null;const le=lastElig(id,rid??D.me.roster_id,w);
+  if(W==null&&(c!=null||le))return{ev:c??(le.actual||0),call:'Last game counts',cls:''};
   if(c!=null&&W!=null)return c>=W?{ev:c,call:`Lock ${day(w.last)} ${f1(c)} now`,cls:'lock',th:W}:{ev:W,call:`Don't lock. Next game: lock if ≥ ${f1(w.plan.th[0]??w.rem[0]?.mean)}`,cls:'wait',th:W};
   if(W!=null)return{ev:W,call:w.rem.length>1?`Next game: lock if ≥ ${f1(w.plan.th[0])}`:'One game left: it counts',cls:''};
   return{ev:0,call:'No games this week',cls:''};
@@ -475,8 +479,8 @@ function myMatch(){const mine=D.matchups.find(m=>m.roster_id===D.me.roster_id);c
 function sideProjection(m){
   let cur=0,ev=0,v=0,slp=0;const rows=[];
   m.starters.forEach((id,i)=>{if(id==='0'){rows.push({slot:D.slots[i],id:null});return}
-    const mine=m.roster_id===D.me.roster_id;const locked=lockedGame(id,m.roster_id,true);const pts=counted(id,locked);
-    const s=starterEV(id,locked,m.roster_id);const w0=D.wk[id];const final=locked||(w0&&!w0.rem.length&&!w0.live&&w0.last);if(final)cur+=pts;ev+=s.ev;slp+=final?pts:(w0?.rem.length?w0.rem[w0.rem.length-1].mean:pts);
+    const mine=m.roster_id===D.me.roster_id;const locked=lockedGame(id,m.roster_id,true);const pts=counted(id,locked,m.roster_id);
+    const s=starterEV(id,locked,m.roster_id);const w0=D.wk[id];const final=locked||(w0&&!w0.rem.length&&!w0.live&&lastElig(id,m.roster_id,w0));if(final)cur+=pts;ev+=s.ev;slp+=final?pts:(w0?.rem.length?w0.rem[w0.rem.length-1].mean:pts);
     const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
     rows.push({slot:D.slots[i],id,pts,s,w,locked,mine,rid:m.roster_id})});
   return{cur,ev,sd:Math.sqrt(v),rows,slp};
@@ -495,10 +499,10 @@ function renderMatchup(){
   const result=(g,team)=>{const G=D.games[g.gid];if(!G||!G.home||G.home.points==null)return'';const me=G.home.team===team?G.home:G.away,th=G.home.team===team?G.away:G.home;
     if(g.status==='in_progress'){const ck=clockOf(G);return `${ck?ck.replace(/ - /,' · '):'Live'} · ${me.points??0}-${th.points??0}`}return `${me.points>th.points?'W':me.points<th.points?'L':'T'} ${me.points}-${th.points}`};
   const cell=(r,isMe)=>{const side=isMe?'':'opp';if(!r||!r.id)return `<div class="pc ${side}"><div class="pch"><span class="mute">Empty</span></div></div>`;
-    const w=r.w||{list:[],rem:[]};const team=D.players[r.id]?.t||'';const cg=r.locked?.g||w.live||w.last||null;const ng=w.rem[0]||null;
+    const w=r.w||{list:[],rem:[]};const team=D.players[r.id]?.t||'';const cg=r.locked?.g||liveElig(r.id,r.rid,w)||lastElig(r.id,r.rid,w)||null;const ng=w.rem[0]||null;
     const pos=esc((D.players[r.id]?.pos||[]).join(' '));
     const top=cg?`<div class="pco"><b>${vsTxt(cg.opp)}</b><span>${esc(result(cg,team))}</span></div><div class="pcs"><b>${r.locked?'<svg class="lki" viewBox="0 0 16 16" aria-label="Locked"><title>Locked</title><path fill="currentColor" d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h.5Zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0v2Z"/></svg>':''}${cg.status==='complete'&&!cg.played?'DNP':f1(cg.actual??0)}</b><span>${f1(cg.mean)}</span></div>`
-      :`<div class="pco"><b class="mute">No game yet</b></div><div class="pcs"><b>-</b></div>`;
+      :`<div class="pco"><b class="mute">No counting game yet</b></div><div class="pcs"><b>-</b></div>`;
     const stl=cg&&cg.played?statLine(D.wStats[r.id]?.[cg.gid]):'';
     const G=ng&&D.games[ng.gid];
     const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(whenTxt(G,ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
@@ -592,7 +596,7 @@ function myPlan(isCur){
   const LK=id=>lockedGame(id,r.roster_id,true);const wk=isCur?D.wk:D.nwk;
   const fixed={};if(isCur)cur.forEach((id,i)=>{if(id!=='0'&&LK(id))fixed[i]=id});
   const curSet=new Set(cur);
-  const cOf=id=>{if(!isCur||!curSet.has(id))return null;const w=D.wk[id];return w?.last?(w.last.actual||0):null};
+  const cOf=id=>{if(!isCur||!curSet.has(id))return null;const w=D.wk[id];const l=lastElig(id,D.me.roster_id,w);return l?(l.actual||0):null};
   return{plan:planLineup(ids,wk,cur,fixed,cOf),cur,ids,LK,wk,cOf};
 }
 function renderLineup(){
@@ -619,7 +623,7 @@ function renderLineup(){
    <div class="card"><h2>Your roster this week</h2>
    <p class="mute">Wk EV is each player's expected lock-in score on his own, so it rises with games left. Sorted best first.</p>
    <div class="scroll"><table class="stack"><thead><tr><th>Player</th><th>Games</th><th class="n">FP/G</th><th class="n">Wk EV</th>${isCur?'<th>Lock call</th>':''}</tr></thead><tbody>
-   ${rows.map(x=>`<tr class="${recSet.has(x.id)?'mine':''}"><td><b>${nm(x.id)}</b>${injTxt(x.id)}<div class="mute">${posTxt(x.id)} · ${esc(D.players[x.id]?.t||'FA')}${recSlot[x.id]?' · start at '+esc(recSlot[x.id]):backOf[x.id]?' · backup at '+esc(backOf[x.id].slot):''}</div></td><td>${x.w?chips(x.w,isCur&&curSet.has(x.id)?x.id:null,isCur&&curSet.has(x.id)?LK(x.id)?.g.gid:null):''}</td><td class="n">${f1(D.m[x.id]?.fpg)}</td><td class="n"><b>${f1(x.ev)}</b></td>
+   ${rows.map(x=>`<tr class="${recSet.has(x.id)?'mine':''}"><td><b>${nm(x.id)}</b>${injTxt(x.id)}<div class="mute">${posTxt(x.id)} · ${esc(D.players[x.id]?.t||'FA')}${recSlot[x.id]?' · start at '+esc(recSlot[x.id]):backOf[x.id]?' · backup at '+esc(backOf[x.id].slot):''}</div></td><td>${x.w?chips(x.w,isCur&&curSet.has(x.id)?x.id:null,isCur&&curSet.has(x.id)?LK(x.id)?.g.gid:null,isCur?D.me.roster_id:null,x.id):''}</td><td class="n">${f1(D.m[x.id]?.fpg)}</td><td class="n"><b>${f1(x.ev)}</b></td>
      ${isCur?`<td class="call ${x.st?.cls||''}">${x.st?esc(x.st.call):'<span class="mute">Bench</span>'}</td>`:''}</tr>`).join('')}
    </tbody></table></div></div></div>`;
   $('lwk').onchange=e=>{ls.set('dnba_lwk',e.target.value);renderLineup()};
@@ -646,7 +650,7 @@ function renderFA(){
 function weekPlanTotal(ids,dropId){
   const{mine}=myMatch();const cur=(mine?.starters||D.me.starters||[]);const curSet=new Set(cur);
   const LK=id=>lockedGame(id,D.me.roster_id,true);const fixed={};cur.forEach((id,i)=>{if(id!=='0'&&id!==dropId&&LK(id))fixed[i]=id});
-  const cOf=id=>{if(!curSet.has(id))return null;const w=D.wk[id];return w?.last?(w.last.actual||0):null};
+  const cOf=id=>{if(!curSet.has(id))return null;const w=D.wk[id];const l=lastElig(id,D.me.roster_id,w);return l?(l.actual||0):null};
   return planLineup(ids,D.wk,cur,fixed,cOf).total;
 }
 function dropOptions(fa,withWeek){
