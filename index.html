@@ -473,8 +473,8 @@ function starterEV(id,lk,rid){
   if(w.live)return{ev:Math.max(w.live.actual||0,w.plan.ev??0)*0.5+(w.live.mean)*0.5,call:'Game in progress',cls:''};
   const W=w.plan.ev;const lastOk=!(w.last&&eligible(id,rid??D.me.roster_id,w.last)===false);const c=w.last&&lastOk?(w.last.actual||0):null;const le=lastElig(id,rid??D.me.roster_id,w);
   if(W==null&&(c!=null||le))return{ev:c??(le.actual||0),call:'Last game counts',cls:''};
-  if(c!=null&&W!=null)return c>=W?{ev:c,call:`Lock ${day(w.last)} ${f1(c)} now`,cls:'lock',th:W}:{ev:W,call:`Don't lock. Next game: lock if ≥ ${f1(w.plan.th[0]??w.rem[0]?.mean)}`,cls:'wait',th:W};
-  if(W!=null)return{ev:W,call:w.rem.length>1?`Next game: lock if ≥ ${f1(w.plan.th[0])}`:'One game left: it counts',cls:''};
+  if(c!=null&&W!=null)return c>=W?{ev:c,call:`Consider locking ${day(w.last)} ${f1(c)}`,cls:'lock',th:W}:{ev:W,call:`Worth waiting for ${f1(w.plan.th[0]??w.rem[0]?.mean)}+ next game`,cls:'wait',th:W};
+  if(W!=null)return{ev:W,call:w.rem.length>1?`Next game worth locking at ${f1(w.plan.th[0])}+`:'One game left: it counts',cls:''};
   return{ev:0,call:'No games this week',cls:''};
 }
 function bindPicks(el){el.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
@@ -597,12 +597,12 @@ function planLineup(ids,wk,cur,fixed,cOf){
 function slotAdvice(sl){
   if(!sl.p)return'';if(sl.locked)return'Locked';const ch=sl.ch;if(!ch)return'';
   const first=ch.seq[0];const W=ch.plan.ev;
-  if(ch.c!=null&&(W==null||ch.c>=W))return W==null?'Final: last game counts':`Lock ${f1(ch.c)} now`;
+  if(ch.c!=null&&(W==null||ch.c>=W))return W==null?'Final: last game counts':`Consider locking ${f1(ch.c)}`;
   if(!first)return'';
   const who=first.id===sl.p?'':`${D.players[first.id]?.n||''} `;
   const th=ch.plan.th[0];
-  let t=th!=null?`${dayOf(first.date)}: lock ${who}if ≥ ${f1(th)}`:`${dayOf(first.date)}: ${who}last game counts`;
-  if(sl.b){const bd=ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));if(bd.length)t+=`. Still unlocked? Start ${D.players[sl.b]?.n} for ${bd.join('/')}${D.players[sl.b]?.inj?` (if cleared)`:''}`}
+  let t=th!=null?`${dayOf(first.date)}: consider locking ${who}at ${f1(th)}+`:`${dayOf(first.date)}: ${who}last game counts`;
+  if(sl.b){const bd=ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));if(bd.length)t+=`. If not, you could start ${D.players[sl.b]?.n} for ${bd.join('/')}${D.players[sl.b]?.inj?` (if cleared)`:''}`}
   return t;
 }
 function myPlan(isCur){
@@ -630,10 +630,10 @@ function renderLineup(){
     <div class="row"><select id="lwk" aria-label="Week"><option value="cur"${isCur?' selected':''}>Week ${D.week} (rest of week)</option><option value="next"${!isCur?' selected':''}>Week ${D.week+1} (plan ahead)</option></select></div>
     <div class="kpis"><div><b>${f1(plan.total)}</b><span>Expected with this plan</span></div>${isCur?`<div><b>${f1(curTotal)}</b><span>Your current lineup, no swaps</span></div>`:''}</div>
     <table style="margin-top:10px"><tbody>${plan.slots.map(sl=>`<tr><td><span class="pos">${esc(sl.slot)}</span></td><td>${sl.p?nm(sl.p)+injTxt(sl.p):'<span class="mute">Empty</span>'}${sl.b?`<div class="mute">then ${nm(sl.b)} if not locked</div>`:''}<div class="mute">${esc(slotAdvice(sl))}</div></td><td class="n">${sl.p?f1(sl.ev):''}</td></tr>`).join('')}</tbody></table>
-    ${isCur?`<h3 style="margin-top:14px">Moves to make in Sleeper</h3><ul class="moves">${ins.map((x,i)=>{const o=outs[i];const f=wk[x]?.rem.find(g=>g.mean>0);const og=o&&wk[o]?.rem.find(g=>g.mean>0);
-      const when=f&&og&&og.date<f.date?` before his ${esc(dayOf(f.date))} game. ${nm(o)} can play ${esc(dayOf(og.date))} first`:' now';
-      return `<li>Start <b>${nm(x)}</b>${o?` over ${nm(o)}`:''}${when}.${D.players[x]?.inj?` He's listed ${esc(D.players[x].inj)}, so check he's cleared.`:''}</li>`}).join('')}${hand.map(sl=>{const dP=sl.ch.seq.filter(x=>x.id===sl.p).map(x=>dayOf(x.date)),dB=sl.ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));
-      return `<li>${esc(sl.slot)}: <b>${nm(sl.p)}</b> goes first (${esc(dP.join('/'))}). If you don't lock him, swap in <b>${nm(sl.b)}</b> for ${esc(dB.join('/'))}.${D.players[sl.b]?.inj?` He's listed ${esc(D.players[sl.b].inj)}, so check he's cleared first.`:''}</li>`}).join('')}${!ins.length&&!hand.length?'<li>No changes. Your current starters are the best plan.</li>':''}</ul><p class="mute">The plan lets a slot hand off to a bench player later in the week: give the starter his game first, and if it's not worth locking, bring in the backup for his game. Swap only before the incoming player's game starts.</p>`:''}
+    ${isCur?`<h3 style="margin-top:14px">Suggested moves in Sleeper</h3><ul class="moves">${ins.map((x,i)=>{const o=outs[i];const f=wk[x]?.rem.find(g=>g.mean>0);const og=o&&wk[o]?.rem.find(g=>g.mean>0);
+      const when=f&&og&&og.date<f.date?` before his ${esc(dayOf(f.date))} game. ${nm(o)} can still play ${esc(dayOf(og.date))} first`:' now';
+      return `<li>Consider starting <b>${nm(x)}</b>${o?` over ${nm(o)}`:''}${when}.${D.players[x]?.inj?` He's listed ${esc(D.players[x].inj)}, so check he's cleared.`:''}</li>`}).join('')}${hand.map(sl=>{const dP=sl.ch.seq.filter(x=>x.id===sl.p).map(x=>dayOf(x.date)),dB=sl.ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));
+      return `<li>${esc(sl.slot)}: <b>${nm(sl.p)}</b> could go first (${esc(dP.join('/'))}). If you don't lock him, you could swap in <b>${nm(sl.b)}</b> for ${esc(dB.join('/'))}.${D.players[sl.b]?.inj?` He's listed ${esc(D.players[sl.b].inj)}, so check he's cleared first.`:''}</li>`}).join('')}${!ins.length&&!hand.length?'<li>No changes suggested. Your current starters look like the best plan.</li>':''}</ul><p class="mute">The plan lets a slot hand off to a bench player later in the week: give the starter his game first, and if it's not worth locking, bring in the backup for his game. Swap only before the incoming player's game starts.</p>`:''}
    </div>
    ${res.length?`<div class="card"><h3>Injured reserve</h3>${res.map(id=>`<div>${nm(id)}${injTxt(id)}</div>`).join('')}</div>`:''}
    </div>
@@ -659,7 +659,7 @@ function renderFA(){
     if(q&&!p.n.toLowerCase().includes(q))return false;return D.m[id].fpg>0||D.adds[id]}).sort((a,b)=>key(b)-key(a)).slice(0,60);
   $('fanote').textContent=worst?`“vs drop” compares each free agent with your weakest active player, ${D.players[worst]?.n} (${f1(myKey(worst))} on this measure). Positive means the pickup is better.`:'';
   $('fatable').innerHTML=`<thead><tr><th>Player</th><th class="n">FP/G</th><th class="n">ROS proj</th><th class="n">Last 2 wks</th><th>This week</th><th class="n">Wk EV</th><th class="n">Value</th><th class="n">Age</th><th class="n">Adds 24h</th><th class="n">vs drop</th><th></th></tr></thead><tbody>
-  ${list.map(id=>{const m=D.m[id],w=D.wk[id];const d=worst?myKey(id)-myKey(worst):0;return `<tr><td><b>${nm(id)}</b>${injTxt(id)}<div class="mute">${posTxt(id)} · ${esc(D.players[id].t)}</div>${gameLine(id)}</td><td class="n">${f1(m.sfpg)}</td><td class="n">${f1(m.pfpg)}</td><td class="n">${f1(m.l2w)}</td><td>${w?chips(w):''}</td><td class="n"><b>${f1(w?.plan.ev)}</b></td><td class="n">${f1(m.value)}</td><td class="n">${esc(m.age??'–')}</td><td class="n">${esc(D.adds[id]||'')}</td><td class="n ${d>0?'good':'mute'}">${d>0?'+':''}${f1(d)}</td><td><button type="button" data-fa="${esc(id)}">Pick up</button></td></tr>`}).join('')}</tbody>`;
+  ${list.map(id=>{const m=D.m[id],w=D.wk[id];const d=worst?myKey(id)-myKey(worst):0;return `<tr><td><b>${nm(id)}</b>${injTxt(id)}<div class="mute">${posTxt(id)} · ${esc(D.players[id].t)}</div>${gameLine(id)}</td><td class="n">${f1(m.sfpg)}</td><td class="n">${f1(m.pfpg)}</td><td class="n">${f1(m.l2w)}</td><td>${w?chips(w):''}</td><td class="n"><b>${f1(w?.plan.ev)}</b></td><td class="n">${f1(m.value)}</td><td class="n">${esc(m.age??'–')}</td><td class="n">${esc(D.adds[id]||'')}</td><td class="n ${d>0?'good':'mute'}">${d>0?'+':''}${f1(d)}</td><td><button type="button" data-fa="${esc(id)}">Details</button></td></tr>`}).join('')}</tbody>`;
   $('fatable').querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{D.faSel=b.dataset.fa;renderAdvisor();$('faadv').scrollIntoView({behavior:'smooth'})});
   renderAdvisor();
 }
@@ -687,8 +687,8 @@ function renderAdvisor(){
   const sgn=x=>x==null?'–':(x>=0?'+':'')+f1(x);const cls=x=>x>0.05?'good':x<-0.05?'bad':'mute';
   let selHtml='';
   if(sel){const opts=dropOptions(sel,true);const top=opts[0];
-    selHtml=`<div class="card"><h2>Pick up ${nm(sel)}${injTxt(sel)}</h2><p class="mute">${posTxt(sel)} · ${esc(D.players[sel].t)} · ${f1(D.m[sel].fpg)} FP/G · value ${f1(D.m[sel].value)} · age ${esc(D.m[sel].age??'–')}</p>
-    ${top&&top.net>0?`<div class="verdict good">Drop ${nm(top.d)}</div><p>Net ${sgn(top.net)}: lineup ${sgn(top.ros)} FP/G for the rest of the season, ${sgn(top.wk)} expected points this week, ${sgn(top.val)} dynasty value.</p>`:`<div class="verdict bad">Not worth a roster spot</div><p>Every drop makes your team worse overall. The best option, dropping ${top?nm(top.d):''}, nets ${top?sgn(top.net):''}.</p>`}
+    selHtml=`<div class="card"><h2>Adding ${nm(sel)}${injTxt(sel)}</h2><p class="mute">${posTxt(sel)} · ${esc(D.players[sel].t)} · ${f1(D.m[sel].fpg)} FP/G · value ${f1(D.m[sel].value)} · age ${esc(D.m[sel].age??'–')}</p>
+    ${top&&top.net>0?`<div class="verdict good">Best drop: ${nm(top.d)}</div><p>Net ${sgn(top.net)}: lineup ${sgn(top.ros)} FP/G for the rest of the season, ${sgn(top.wk)} expected points this week, ${sgn(top.val)} dynasty value.</p>`:`<div class="verdict bad">Probably not worth a roster spot</div><p>Every drop makes your team worse overall. The best option, dropping ${top?nm(top.d):''}, nets ${top?sgn(top.net):''}.</p>`}
     <div class="scroll"><table class="stack"><thead><tr><th>Drop</th><th class="n">Lineup FP/G (ROS)</th><th class="n">This week</th><th class="n">Dynasty value</th><th class="n">Bench depth</th><th class="n">Net</th></tr></thead><tbody>
     ${opts.map(o=>`<tr><td>${nm(o.d)}${injTxt(o.d)}<div class="mute">${posTxt(o.d)} · ${f1(D.m[o.d]?.fpg)} FP/G · age ${esc(D.m[o.d]?.age??'–')}</div></td><td class="n ${cls(o.ros)}">${sgn(o.ros)}</td><td class="n ${cls(o.wk)}">${sgn(o.wk)}</td><td class="n ${cls(o.val)}">${sgn(o.val)}</td><td class="n ${cls(o.dep)}">${sgn(o.dep)}</td><td class="n ${cls(o.net)}"><b>${sgn(o.net)}</b></td></tr>`).join('')}
     </tbody></table></div><p class="mute">Net weighs rest-of-season starting-lineup strength most (each FP/G counts 4), then dynasty value (by your Setup outlook), then bench depth (FP/G difference) and this week's expected points at half weight each. IR players aren't listed, because dropping one doesn't open an active roster spot. In Sleeper, a newly added player only scores games played after he joins your team. If he's on waivers, he won't arrive until the claim clears.</p>
