@@ -365,7 +365,8 @@ function weekInfo(id,week,proj){
   const list=games.map(g=>{
     const st=week===D.week?D.wStats[id]?.[g.game_id]:null;const pj=proj[id]?.[g.game_id];
     const status=g.status;const played=!!(st&&st.min>0);const actual=played?fp(st):(status==='complete'?0:null);
-    let mean=pj&&Object.keys(pj).length?fp(pj):(out?0:m.fpg*0.95);if(out)mean*=0.85;else if(/GTD|DTD|Quest|Doubt|Day/i.test(p?.inj||''))mean*=0.95;
+    // Sleeper leaves a game's projection empty when it expects the player to sit. Only guess from FP/G when it has no projections for him at all this week.
+    let mean=proj[id]?(pj?fp(pj):0):(out?0:m.fpg*0.95);if(out)mean*=0.85;else if(/GTD|DTD|Quest|Doubt|Day/i.test(p?.inj||''))mean*=0.95;
     const opp=g.home.team===team?g.away.team:'@'+g.home.team;
     return{gid:g.game_id,date:g.date,status,actual,mean,opp,played};
   });
@@ -539,9 +540,10 @@ function renderMatchup(){
    of the two plays (the better one if both do). After each game you lock it or move on, so the slot
    is valued by optimal stopping over that combined run of games. */
 const dayOf=d=>new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
+let chainLive=new Set(); // current starters whose game is live (Sleeper won't let them move)
 function chainValue(ids,c,wk){
   const byDay={};
-  for(const id of ids){const w=wk[id];if(!w)continue;for(const g of w.rem){const o=byDay[g.date];if(!o||g.mean>o.mean)byDay[g.date]={mean:g.mean,id,date:g.date}}}
+  for(const id of ids){const w=wk[id];if(!w)continue;const games=w.live&&w===D.wk[id]&&chainLive.has(id)?[{date:w.live.date,mean:Math.max(w.live.actual||0,((w.live.actual||0)+w.live.mean)/2)},...w.rem]:w.rem;for(const g of games){const o=byDay[g.date];if(!o||g.mean>o.mean)byDay[g.date]={mean:g.mean,id,date:g.date}}}
   const seq=Object.values(byDay).sort((a,b)=>a.date<b.date?-1:1);
   const plan=lockPlan(seq.map(x=>x.mean));
   const ev=plan.ev==null?(c??0):(c!=null?Math.max(c,plan.ev):plan.ev);
@@ -550,7 +552,10 @@ function chainValue(ids,c,wk){
 function planLineup(ids,wk,cur,fixed,cOf){
   const S=D.slots,n=S.length;const prim=new Array(n).fill(null),back=new Array(n).fill(null);
   const fixedVal={};for(const[i,id]of Object.entries(fixed)){prim[+i]=id;fixedVal[+i]=counted(id,lockedGame(id,D.me.roster_id,true))}
-  const base=optimize2(ids,id=>chainValue([id],cOf(id),wk).ev,fixed);
+  // a starter whose game is in progress can't be moved, so he keeps his slot (a backup can still follow him)
+  const pin={};if(wk===D.wk)(cur||[]).forEach((id,i)=>{if(id&&id!=='0'&&!(i in fixed)&&ids.includes(id)&&liveElig(id,D.me.roster_id,D.wk[id]))pin[i]=id});
+  chainLive=new Set(Object.values(pin));
+  const base=optimize2(ids,id=>chainValue([id],cOf(id),wk).ev,{...fixed,...pin});
   for(const[i,id]of Object.entries(base.assign))prim[+i]=id;
   const val=i=>i in fixedVal?fixedVal[i]:prim[i]?chainValue([prim[i],back[i]].filter(Boolean),cOf(prim[i]),wk).ev:0;
   const ok=(id,i)=>elig(D.players[id]?.pos||[],S[i]);
@@ -562,7 +567,7 @@ function planLineup(ids,wk,cur,fixed,cOf){
       const tries=[];
       for(const q of free){if(!ok(q,i))continue;tries.push([q,B],[P,q],[q,P]);}
       if(B){tries.push([P,null],[B,P],[B,null]);for(let j=0;j<n;j++){if(j===i||j in fixedVal||!ok(B,j))continue;}}
-      for(const[p2,b2]of tries){if(!p2||(b2&&!ok(b2,i))||!ok(p2,i))continue;
+      for(const[p2,b2]of tries){if(!p2||(b2&&!ok(b2,i))||!ok(p2,i))continue;if(pin[i]&&p2!==pin[i])continue;if(Object.values(pin).includes(b2))continue;
         const v=chainValue([p2,b2].filter(Boolean),cOf(p2),wk).ev;
         // a player pushed out of this slot must be free (it is, unless it was already the other half)
         const need=b2&&!B?0.3:1e-6;if(v-v0>need&&(!best||v-v0>best.g))best={g:v-v0,i,p:p2,b:b2}}
@@ -576,12 +581,13 @@ function planLineup(ids,wk,cur,fixed,cOf){
     prim[best.i]=best.p;back[best.i]=best.b;vals[best.i]=val(best.i);
   }
   // the starter is whoever goes first; prefer keeping a current starter in (he can still lock his last game)
-  const firstDay=id=>(wk[id]?.rem[0]?.date)||'9999';
-  for(let i=0;i<n;i++){if(i in fixedVal||!back[i])continue;const a=chainValue([prim[i],back[i]],cOf(prim[i]),wk).ev,b=chainValue([back[i],prim[i]],cOf(back[i]),wk).ev;
-    if(b>a+1e-6||(Math.abs(a-b)<1e-6&&(cOf(back[i])!=null&&cOf(prim[i])==null||cOf(prim[i])==null&&firstDay(back[i])<firstDay(prim[i])))){const t=prim[i];prim[i]=back[i];back[i]=t;vals[i]=val(i)}}
+  const firstDay=id=>(wk[id]?.rem.find(g=>g.mean>0)?.date)||'9999'; // first game he's projected to play, not just scheduled
+  for(let i=0;i<n;i++){if(i in fixedVal||i in pin||!back[i])continue;const a=chainValue([prim[i],back[i]],cOf(prim[i]),wk).ev,b=chainValue([back[i],prim[i]],cOf(back[i]),wk).ev;
+    const keepP=()=>{const c=cOf(prim[i]),ch=chainValue([prim[i],back[i]],c,wk);return c!=null&&ch.plan.ev!=null&&c>=ch.plan.ev};
+    if(b>a+1e-6||(Math.abs(a-b)<1e-6&&!keepP()&&firstDay(back[i])<firstDay(prim[i]))){const t=prim[i];prim[i]=back[i];back[i]=t;vals[i]=val(i)}}
   // keep players in the slot they already occupy in Sleeper when the swap is legal, so moves stay minimal
   const curIdx={};(cur||[]).forEach((id,k)=>curIdx[id]=k);
-  for(let pass=0;pass<3;pass++)for(let i=0;i<n;i++){const p=prim[i];const j=curIdx[p];if(j==null||j===i||i in fixedVal||j in fixedVal)continue;
+  for(let pass=0;pass<3;pass++)for(let i=0;i<n;i++){const p=prim[i];const j=curIdx[p];if(j==null||j===i||i in fixedVal||j in fixedVal||i in pin||j in pin)continue;
     const fits=(x,k)=>!x||ok(x,k);if(fits(prim[i],j)&&fits(back[i],j)&&fits(prim[j],i)&&fits(back[j],i)){[prim[i],prim[j]]=[prim[j],prim[i]];[back[i],back[j]]=[back[j],back[i]];[vals[i],vals[j]]=[vals[j],vals[i]]}}
   const slots=S.map((s,i)=>{const p=prim[i],b=back[i];const ch=p?chainValue([p,b].filter(Boolean),cOf(p),wk):null;
     return{slot:s,i,p,b,ev:vals[i],locked:i in fixedVal,ch}});
@@ -595,7 +601,7 @@ function slotAdvice(sl){
   const who=first.id===sl.p?'':`${D.players[first.id]?.n||''} `;
   const th=ch.plan.th[0];
   let t=th!=null?`${dayOf(first.date)}: lock ${who}if ≥ ${f1(th)}`:`${dayOf(first.date)}: ${who}last game counts`;
-  if(sl.b){const bd=ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));if(bd.length)t+=`. Still unlocked? Start ${D.players[sl.b]?.n} for ${bd.join('/')}`}
+  if(sl.b){const bd=ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));if(bd.length)t+=`. Still unlocked? Start ${D.players[sl.b]?.n} for ${bd.join('/')}${D.players[sl.b]?.inj?` (if cleared)`:''}`}
   return t;
 }
 function myPlan(isCur){
@@ -623,7 +629,10 @@ function renderLineup(){
     <div class="row"><select id="lwk" aria-label="Week"><option value="cur"${isCur?' selected':''}>Week ${D.week} (rest of week)</option><option value="next"${!isCur?' selected':''}>Week ${D.week+1} (plan ahead)</option></select></div>
     <div class="kpis"><div><b>${f1(plan.total)}</b><span>Expected with this plan</span></div>${isCur?`<div><b>${f1(curTotal)}</b><span>Your current lineup, no swaps</span></div>`:''}</div>
     <table style="margin-top:10px"><tbody>${plan.slots.map(sl=>`<tr><td><span class="pos">${esc(sl.slot)}</span></td><td>${sl.p?nm(sl.p)+injTxt(sl.p):'<span class="mute">Empty</span>'}${sl.b?`<div class="mute">then ${nm(sl.b)} if not locked</div>`:''}<div class="mute">${esc(slotAdvice(sl))}</div></td><td class="n">${sl.p?f1(sl.ev):''}</td></tr>`).join('')}</tbody></table>
-    ${isCur?`<h3 style="margin-top:14px">Moves to make in Sleeper</h3><ul class="moves">${ins.map((x,i)=>`<li>Start <b>${nm(x)}</b>${outs[i]?` over ${nm(outs[i])}`:''} now</li>`).join('')}${hand.map(sl=>`<li>${esc(sl.slot)}: keep <b>${nm(sl.p)}</b> in for now. If you haven't locked him by then, swap in <b>${nm(sl.b)}</b> for ${esc(sl.ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date)).join('/'))}.</li>`).join('')}${!ins.length&&!hand.length?'<li>No changes. Your current starters are the best plan.</li>':''}</ul><p class="mute">The plan lets a slot hand off to a bench player later in the week: give the starter his game first, and if it's not worth locking, bring in the backup for his game. Swap only before the incoming player's game starts.</p>`:''}
+    ${isCur?`<h3 style="margin-top:14px">Moves to make in Sleeper</h3><ul class="moves">${ins.map((x,i)=>{const o=outs[i];const f=wk[x]?.rem.find(g=>g.mean>0);const og=o&&wk[o]?.rem.find(g=>g.mean>0);
+      const when=f&&og&&og.date<f.date?` before his ${esc(dayOf(f.date))} game. ${nm(o)} can play ${esc(dayOf(og.date))} first`:' now';
+      return `<li>Start <b>${nm(x)}</b>${o?` over ${nm(o)}`:''}${when}.${D.players[x]?.inj?` He's listed ${esc(D.players[x].inj)}, so check he's cleared.`:''}</li>`}).join('')}${hand.map(sl=>{const dP=sl.ch.seq.filter(x=>x.id===sl.p).map(x=>dayOf(x.date)),dB=sl.ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));
+      return `<li>${esc(sl.slot)}: <b>${nm(sl.p)}</b> goes first (${esc(dP.join('/'))}). If you don't lock him, swap in <b>${nm(sl.b)}</b> for ${esc(dB.join('/'))}.${D.players[sl.b]?.inj?` He's listed ${esc(D.players[sl.b].inj)}, so check he's cleared first.`:''}</li>`}).join('')}${!ins.length&&!hand.length?'<li>No changes. Your current starters are the best plan.</li>':''}</ul><p class="mute">The plan lets a slot hand off to a bench player later in the week: give the starter his game first, and if it's not worth locking, bring in the backup for his game. Swap only before the incoming player's game starts.</p>`:''}
    </div>
    ${res.length?`<div class="card"><h3>Injured reserve</h3>${res.map(id=>`<div>${nm(id)}${injTxt(id)}</div>`).join('')}</div>`:''}
    </div>
