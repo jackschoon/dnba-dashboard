@@ -105,6 +105,7 @@ label.ck input{min-height:0;width:18px;height:18px}
 .lgsort{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0 4px;font-size:14px}.lgsort select{margin-inline-start:6px}
 th.lgsk{cursor:pointer;user-select:none;white-space:nowrap}th.lgsk:hover,th.lgsk.on{color:var(--ink)}th.lgsk.on{text-decoration:underline 2px var(--red);text-underline-offset:4px}
 .lgs .on,.lgw.on{color:var(--red);font-weight:700}.lgs .on span{color:var(--red)}.lgb.on{color:var(--ink);font-weight:600}
+details.keep{margin:8px 0 10px;border:1px solid var(--line);border-radius:8px;padding:8px 10px}details.keep summary{cursor:pointer;font-weight:600}.keepg{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,200px),1fr));gap:2px 12px}.keepg label.kp input{min-height:0;width:18px;height:18px;padding:0;margin:0}.keepg label.kp{display:flex;align-items:center;gap:6px;padding:7px 0!important;margin:0!important;min-height:0!important;font-weight:400}label.kp .mute{margin-left:auto}
 label.tpl{gap:10px;padding:8px 2px;border-bottom:1px solid var(--line)}label.tpl:last-child{border-bottom:0}
 .tpn{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.tpnm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tpm{font-size:12px;color:var(--mute)}.tpm .inj{font-size:12px}.tpm .inj::before{content:"· ";color:var(--mute);font-weight:400}
 .tpv{flex:none;width:52px;text-align:right;display:flex;flex-direction:column;font-variant-numeric:tabular-nums}.tpv b{font-size:15px}.tpv span{font-size:10px;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}.tpv:last-child b{color:var(--ink)}.tpv:not(:last-child) b{font-weight:500;color:var(--mute)}
@@ -722,23 +723,32 @@ function renderTrades(){
    ${verdict}
    <div class="vs"><div class="card"><h3>You give</h3>${list(D.me,give,'give')}</div><div class="card"><h3>You get from ${esc(D.teamName(them.roster_id))}</h3>${list(them,get,'get')}</div></div>
    <div class="card"><h2>Trade ideas</h2><p class="mute">Deals that make your team better where the other side gets back at least 85% of the value it gives and its starting lineup barely changes or improves, so they have a real reason to say yes. Pick one team to also see two-for-one deals.</p>
+   ${keepBox()}
    <div class="row"><select id="ideaScope" aria-label="Find trades with">${(()=>{const sc=ls.get('dnba_iscope','all');return `<option value="all"${sc==='all'?' selected':''}>All teams (one-for-one)</option>`+others.map(r=>`<option value="${r.roster_id}"${String(sc)===String(r.roster_id)?' selected':''}>${esc(D.teamName(r.roster_id))}</option>`).join('')})()}</select><button id="findIdeas" class="pri">Find trade ideas</button></div><div id="ideas"></div></div>`;
   $('ideaScope').onchange=e=>{ls.set('dnba_iscope',e.target.value);$('ideas').innerHTML=''};
   $('tteam').onchange=e=>{ls.set('dnba_tteam',+e.target.value);ls.set('dnba_tget',[]);renderTrades()};
   $('tclear').onclick=()=>{ls.set('dnba_tgive',[]);ls.set('dnba_tget',[]);renderTrades()};
   el.querySelectorAll('[data-give]').forEach(c=>c.onchange=()=>{c.checked?give.add(c.dataset.give):give.delete(c.dataset.give);ls.set('dnba_tgive',[...give]);renderTrades()});
   el.querySelectorAll('[data-get]').forEach(c=>c.onchange=()=>{c.checked?get.add(c.dataset.get):get.delete(c.dataset.get);ls.set('dnba_tget',[...get]);renderTrades()});
+  el.querySelectorAll('[data-keep]').forEach(c=>c.onchange=()=>{const k=new Set(keepIds());c.checked?k.add(c.dataset.keep):k.delete(c.dataset.keep);
+    if(k.size)D.locks.keep=[...k];else delete D.locks.keep;ls.set('dnba_locks',D.locks);syncPush();
+    $('keepSum').innerHTML=keepSum();$('ideas').innerHTML=''});
   $('findIdeas').onclick=()=>{$('ideas').innerHTML='<p class="mute">Searching…</p>';setTimeout(findIdeas,30)};
 }
+// players Jack wants to keep (dynasty): trade ideas never offer them. Stored with the locks so it syncs across devices.
+const keepIds=()=>(Array.isArray(D.locks.keep)?D.locks.keep:[]).filter(id=>(D.me.players||[]).includes(id));
+function keepSum(){const k=keepIds();return `Players to keep <span class="mute">${k.length?'· '+esc(k.map(id=>D.players[id]?.n||id).join(', ')):'· none, so anyone can be offered'}</span>`}
+function keepBox(){const k=new Set(keepIds());const ids=[...(D.me.players||[])].filter(id=>D.players[id]).sort((a,b)=>(D.m[b]?.value||0)-(D.m[a]?.value||0));
+  return `<details class="keep"><summary id="keepSum">${keepSum()}</summary><p class="mute">Check anyone you don't want to trade. Ideas won't offer them.</p><div class="keepg">${ids.map(id=>`<label class="kp"><input type="checkbox" data-keep="${id}"${k.has(id)?' checked':''}> ${esc(D.players[id].n)} <span class="mute">${f1(D.m[id]?.value||0)}</span></label>`).join('')}</div></details>`}
 function findIdeas(){
   const scope=ls.get('dnba_iscope','all');const single=scope!=='all';
   const myA=activeIds(D.me);const base=rosStrength(myA);const val=id=>D.m[id]?.value||0;const out=[];
-  const sum=a=>a.reduce((t,x)=>t+val(x),0);
+  const sum=a=>a.reduce((t,x)=>t+val(x),0);const keep=new Set(keepIds());const myG=myA.filter(id=>!keep.has(id));
   const pairs=a=>{const o=[];for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)o.push([a[i],a[j]]);return o};
   for(const r of D.rosters){if(r.roster_id===D.me.roster_id)continue;if(single&&String(r.roster_id)!==String(scope))continue;
     const thA=activeIds(r);const tb=rosStrength(thA);
-    const deals=[];for(const a of myA)for(const b of thA)deals.push([[a],[b]]);
-    if(single){const myP=pairs(myA),thP=pairs(thA);for(const g of myP)for(const b of thA)deals.push([g,[b]]);for(const a of myA)for(const t of thP)deals.push([[a],t])}
+    const deals=[];for(const a of myG)for(const b of thA)deals.push([[a],[b]]);
+    if(single){const myP=pairs(myG),thP=pairs(thA);for(const g of myP)for(const b of thA)deals.push([g,[b]]);for(const a of myG)for(const t of thP)deals.push([[a],t])}
     for(const[give,get]of deals){
       const vg=sum(give),vr=sum(get);if(vr<1&&vg<1)continue;if(vg<vr*0.85)continue;
       const myAfter=[...myA.filter(x=>!give.includes(x)),...get];
@@ -750,7 +760,7 @@ function findIdeas(){
   // keep variety: at most 3 ideas per target player
   const seen={},top=[];for(const t of out){const k=t.get.join();seen[k]=(seen[k]||0)+1;if(seen[k]<=3)top.push(t);if(top.length>=(single?20:15))break}
   const names=a=>a.map(nm).join(' + ');
-  $('ideas').innerHTML=top.length?`<div class="scroll"><table class="stack"><thead><tr><th>Give</th><th>Get</th>${single?'':'<th>Team</th>'}<th class="n">Your lineup</th><th class="n">Their lineup</th><th class="n">Value for you</th><th></th></tr></thead><tbody>${top.map((t,i)=>`<tr><td>${names(t.give)}</td><td><b>${names(t.get)}</b>${t.drop?`<div class="mute">You'd drop ${nm(t.drop)}</div>`:t.give.length>t.get.length?'<div class="mute">Opens a roster spot for you</div>':''}</td>${single?'':`<td>${esc(D.teamName(t.r))}</td>`}<td class="n ${t.dMe>=0?'good':'bad'}">${t.dMe>=0?'+':''}${f1(t.dMe)}</td><td class="n">${t.dTh>=0?'+':''}${f1(t.dTh)}</td><td class="n ${t.net>=0?'good':'bad'}">${t.net>=0?'+':''}${f1(t.net)}</td><td><button data-idea="${i}">Load</button></td></tr>`).join('')}</tbody></table></div><p class="mute">Ranked by starting-lineup gain (×4) plus value gained. Lineup changes are FP per game for the rest of the season.</p>`:`<p class="mute">No deals ${single?'with this team ':''}that help you without hurting them right now. Try another team or a different outlook in Setup.</p>`;
+  $('ideas').innerHTML=top.length?`<div class="scroll"><table class="stack"><thead><tr><th>Give</th><th>Get</th>${single?'':'<th>Team</th>'}<th class="n">Your lineup</th><th class="n">Their lineup</th><th class="n">Value for you</th><th></th></tr></thead><tbody>${top.map((t,i)=>`<tr><td>${names(t.give)}</td><td><b>${names(t.get)}</b>${t.drop?`<div class="mute">You'd drop ${nm(t.drop)}</div>`:t.give.length>t.get.length?'<div class="mute">Opens a roster spot for you</div>':''}</td>${single?'':`<td>${esc(D.teamName(t.r))}</td>`}<td class="n ${t.dMe>=0?'good':'bad'}">${t.dMe>=0?'+':''}${f1(t.dMe)}</td><td class="n">${t.dTh>=0?'+':''}${f1(t.dTh)}</td><td class="n ${t.net>=0?'good':'bad'}">${t.net>=0?'+':''}${f1(t.net)}</td><td><button data-idea="${i}">Load</button></td></tr>`).join('')}</tbody></table></div><p class="mute">Ranked by starting-lineup gain (×4) plus value gained.${keep.size?` Leaving out ${keep.size} player${keep.size>1?'s':''} you're keeping.`:''} Lineup changes are FP per game for the rest of the season.</p>`:`<p class="mute">No deals ${single?'with this team ':''}that help you without hurting them right now. Try another team or a different outlook in Setup.</p>`;
   document.querySelectorAll('[data-idea]').forEach(b=>b.onclick=()=>{const t=top[+b.dataset.idea];ls.set('dnba_tteam',t.r);ls.set('dnba_tgive',t.give);ls.set('dnba_tget',t.get);renderTrades();scrollTo({top:0})});
 }
 
