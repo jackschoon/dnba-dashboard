@@ -477,6 +477,11 @@ function starterEV(id,lk,rid){
   if(W!=null)return{ev:W,call:w.rem.length>1?`Next game worth locking at ${f1(w.plan.th[0])}+`:'One game left: it counts',cls:''};
   return{ev:0,call:'No games this week',cls:''};
 }
+/* A starter's slot with the planned swaps counted (sl comes from the held plan). Falls back to the player alone. */
+function slotEV(sl,id,lk){
+  const s=starterEV(id,lk);if(lk||!sl||sl.p!==id||!sl.ch)return s;const{c,plan}=sl.ch;if(plan.ev==null)return s;
+  return{ev:sl.ev,call:slotAdvice(sl),cls:c==null?'':c>=plan.ev?'lock':'wait',th:plan.ev,swaps:sl.bs.length};
+}
 function bindPicks(el){el.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
   const k=D.week+':'+b.dataset.pick;const on=b.getAttribute('aria-pressed')==='true';
   if(on){const auto=lockedGame(b.dataset.pick,D.me.roster_id,false);if(auto&&auto.g.gid===b.dataset.gid)D.locks[k]='none';else delete D.locks[k]}
@@ -485,20 +490,21 @@ function bindPicks(el){el.querySelectorAll('[data-pick]').forEach(b=>b.onclick=(
 
 /* ---------- views ---------- */
 function myMatch(){const mine=D.matchups.find(m=>m.roster_id===D.me.roster_id);const opp=mine&&D.matchups.find(m=>m.matchup_id===mine.matchup_id&&m.roster_id!==mine.roster_id);return{mine,opp}}
-function sideProjection(m){
+function sideProjection(m,held){
   let cur=0,ev=0,v=0,slp=0;const rows=[];
-  m.starters.forEach((id,i)=>{if(id==='0'){rows.push({slot:D.slots[i],id:null});return}
+  m.starters.forEach((id,i)=>{const sl=held?.slots[i];if(id==='0'){const e=sl?.ev||0;ev+=e;if(e)v+=Math.pow(sdOf(e)*0.8,2);rows.push({slot:D.slots[i],id:null,ev:e});return}
     const mine=m.roster_id===D.me.roster_id;const locked=lockedGame(id,m.roster_id,true);const pts=counted(id,locked,m.roster_id);
-    const s=starterEV(id,locked,m.roster_id);const w0=D.wk[id];const final=locked||(w0&&!w0.rem.length&&!w0.live&&lastElig(id,m.roster_id,w0));if(final)cur+=pts;ev+=s.ev;slp+=final?pts:(w0?.rem.length?w0.rem[w0.rem.length-1].mean:pts);
-    const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
+    const s=held?slotEV(sl,id,locked):starterEV(id,locked,m.roster_id);const w0=D.wk[id];const final=locked||(w0&&!w0.rem.length&&!w0.live&&lastElig(id,m.roster_id,w0));if(final)cur+=pts;ev+=s.ev;slp+=final?pts:(w0?.rem.length?w0.rem[w0.rem.length-1].mean:pts);
+    const w=D.wk[id];const unresolved=w&&(w.rem.length||w.live||s.swaps)&&!locked;if(unresolved)v+=Math.pow(sdOf(s.ev)*0.8,2);
     rows.push({slot:D.slots[i],id,pts,s,w,locked,mine,rid:m.roster_id})});
   return{cur,ev,sd:Math.sqrt(v),rows,slp};
 }
 function renderMatchup(){
   const el=$('v-matchup');const{mine,opp}=myMatch();
   if(!mine){el.innerHTML='<div class="card">No matchup this week.</div>';return}
-  const A=sideProjection(mine),B=opp?sideProjection(opp):{cur:0,ev:0,sd:0,rows:[]};
-  try{const pl=myPlan(true).plan;if(pl.total>A.ev)A.ev=pl.total}catch(e){console.error(e)}
+  let pl=null;try{pl=myPlan(true)}catch(e){console.error(e)}
+  const A=sideProjection(mine,pl?.held),B=opp?sideProjection(opp):{cur:0,ev:0,sd:0,rows:[]};
+  if(pl&&pl.plan.total>A.ev)A.ev=pl.plan.total;
   const sd=Math.sqrt(A.sd**2+B.sd**2)||1;const wp=Phi((A.ev-B.ev)/sd);
   const pct=Math.round(wp*100);
   const kp=(P,al)=>`<div class="kpis" style="justify-content:${al}"><div><b>${f1(P.cur)}</b><span>Locked in</span></div><div><b>${f1(P.ev)}</b><span>Projected</span></div><div><b>${f1(P.slp)}</b><span>Sleeper-style</span></div></div>`;
@@ -507,7 +513,7 @@ function renderMatchup(){
   const vsTxt=o=>o?(o[0]==='@'?'@ '+esc(o.slice(1)):'vs '+esc(o)):'';
   const result=(g,team)=>{const G=D.games[g.gid];if(!G||!G.home||G.home.points==null)return'';const me=G.home.team===team?G.home:G.away,th=G.home.team===team?G.away:G.home;
     if(g.status==='in_progress'){const ck=clockOf(G);return `${ck?ck.replace(/ - /,' · '):'Live'} · ${me.points??0}-${th.points??0}`}return `${me.points>th.points?'W':me.points<th.points?'L':'T'} ${me.points}-${th.points}`};
-  const cell=(r,isMe)=>{const side=isMe?'':'opp';if(!r||!r.id)return `<div class="pc ${side}"><div class="pch"><span class="mute">Empty</span></div></div>`;
+  const cell=(r,isMe)=>{const side=isMe?'':'opp';if(!r||!r.id)return `<div class="pc ${side}"><div class="pch"><span class="mute">Empty${r?.ev?` · proj ${f1(r.ev)} if you fill it`:''}</span></div></div>`;
     const w=r.w||{list:[],rem:[]};const team=D.players[r.id]?.t||'';const cg=r.locked?.g||liveElig(r.id,r.rid,w)||lastElig(r.id,r.rid,w)||null;const ng=w.rem[0]||null;
     const pos=esc((D.players[r.id]?.pos||[]).join(' '));
     const top=cg?`<div class="pco"><b>${vsTxt(cg.opp)}</b><span>${esc(result(cg,team))}</span></div><div class="pcs"><b>${r.locked?'<svg class="lki" viewBox="0 0 16 16" aria-label="Locked"><title>Locked</title><path fill="currentColor" d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2h.5a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1h.5Zm1.6 0h3.8V5a1.9 1.9 0 0 0-3.8 0v2Z"/></svg>':''}${cg.status==='complete'&&!cg.played?'DNP':f1(cg.actual??0)}</b><span>${f1(cg.mean)}</span></div>`
@@ -516,10 +522,10 @@ function renderMatchup(){
     const G=ng&&D.games[ng.gid];
     const nxt=ng?`<div class="pcn"><span>${G?esc(G.away.team)+' @ '+esc(G.home.team):vsTxt(ng.opp)}</span><span class="mute">Yet to play</span><span class="mute">${esc(whenTxt(G,ng.date))}</span><span><b>-</b><small>${f1(ng.mean)}</small></span></div>`
       :`<div class="pcn"><span class="mute">No games left</span><span></span></div>`;
-    return `<div class="pc ${side}"><div class="pch"><b>${short(r.id)}</b><div class="pcm">${pos} · ${esc(team)} · proj ${f1(r.s.ev)}</div>${injTxt(r.id)}</div>
+    return `<div class="pc ${side}"><div class="pch"><b>${short(r.id)}</b><div class="pcm">${pos} · ${esc(team)} · proj ${f1(r.s.ev)}${r.s.swaps?' with swaps':''}</div>${injTxt(r.id)}</div>
     <div class="pct${cg?.status==='in_progress'?' live':''}">${top}${stl?`<div class="pcl">${stl}</div>`:''}</div><div class="mchips">${chips(w,r.id,r.locked?.g.gid,r.rid)}</div>${nxt}
     ${isMe&&r.s.call&&r.s.cls!=='lock'?`<div class="call ${r.s.cls||''}">${esc(r.s.call)}</div>`:''}</div>`};
-  const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:0)-(b?.id?b.s.ev:0);
+  const rowsHtml=D.slots.map((sl,i)=>{const a=A.rows[i],b=B.rows[i];const da=(a?.id?a.s.ev:a?.ev||0)-(b?.id?b.s.ev:0);
     return `<div class="mrow2">${cell(a,true)}<div class="mslot"><b>${esc(sl)}</b><span class="${da>0.05?'good':da<-0.05?'bad':'mute'}">${da>=0?'+':''}${f1(da)}</span></div>${opp?cell(b,false):'<div></div>'}</div>`}).join('');
   const sbr=(x,y,lab,sub,big)=>`<div class="sbr${big?' big2':''}"><b class="${x>y+0.05?'lead':''}">${f1(x)}</b><span>${lab}${sub?`<small>${sub}</small>`:''}</span><b class="${y>x+0.05?'lead':''}">${opp?f1(y):'–'}</b></div>`;
   el.innerHTML=`<div class="card sb"><div class="mute sbw">Week ${D.week} · Lock-in matchup</div>
@@ -532,13 +538,13 @@ function renderMatchup(){
    <div class="card mtable">
     ${rowsHtml}
    </div>
-   <p class="mute">Edge is your projected score minus theirs for that slot. Projections assume both sides lock smartly, and yours follows the Lineup tab's plan. “Locked in” counts locked games plus the last game of anyone with no games left (Sleeper counts that automatically). The box under each name is the game counting right now (the locked game, or the latest one if nothing is locked), with that game's projection under the score. The bottom shows the next game and its projection. Sleeper doesn't share locks publicly, so click a finished game on either side to mark it locked (this page only), and click again to clear.</p>`;
+   <p class="mute">Edge is your projected score minus theirs for that slot. Projections assume both sides lock smartly. Yours also count the later swaps you could make from your bench, so “with swaps” is the value of the slot, not just the player in it now. Theirs count current starters only. Your projected final can be a little above the sum of your cards when the Lineup tab finds a better arrangement. “Locked in” counts locked games plus the last game of anyone with no games left (Sleeper counts that automatically). The box under each name is the game counting right now (the locked game, or the latest one if nothing is locked), with that game's projection under the score. The bottom shows the next game and its projection. Sleeper doesn't share locks publicly, so click a finished game on either side to mark it locked (this page only), and click again to clear.</p>`;
   bindPicks(el);
 }
 
-/* ---------- slot plans: a slot can hand off to a bench player later in the week ----------
-   Each slot gets a starter and, optionally, a backup. On each remaining day the slot uses whichever
-   of the two plays (the better one if both do). After each game you lock it or move on, so the slot
+/* ---------- slot plans: a slot can hand off to bench players later in the week ----------
+   Each slot gets a starter and any number of backups. On each remaining day the slot uses whichever
+   of them plays (the best one if several do). After each game you lock it or move on, so the slot
    is valued by optimal stopping over that combined run of games. */
 const dayOf=d=>new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short'});
 let chainLive=new Set(); // current starters whose game is live (Sleeper won't let them move)
@@ -550,59 +556,65 @@ function chainValue(ids,c,wk){
   const ev=plan.ev==null?(c??0):(c!=null?Math.max(c,plan.ev):plan.ev);
   return{ev,seq,plan,c};
 }
-function planLineup(ids,wk,cur,fixed,cOf){
-  const S=D.slots,n=S.length;const prim=new Array(n).fill(null),back=new Array(n).fill(null);
+/* hold=true keeps every current starter where he is now and only plans the later swaps from the bench. */
+function planLineup(ids,wk,cur,fixed,cOf,hold){
+  const S=D.slots,n=S.length;const prim=new Array(n).fill(null),back=S.map(()=>[]);const curSet=new Set(cur||[]);
   const fixedVal={};for(const[i,id]of Object.entries(fixed)){prim[+i]=id;fixedVal[+i]=counted(id,lockedGame(id,D.me.roster_id,true))}
-  // a starter whose game is in progress can't be moved, so he keeps his slot (a backup can still follow him)
-  const pin={};if(wk===D.wk)(cur||[]).forEach((id,i)=>{if(id&&id!=='0'&&!(i in fixed)&&ids.includes(id)&&liveElig(id,D.me.roster_id,D.wk[id]))pin[i]=id});
-  chainLive=new Set(Object.values(pin));
+  // a starter whose game is in progress can't be moved, so he keeps his slot (backups can still follow him)
+  const pin={},live=new Set();(cur||[]).forEach((id,i)=>{if(!id||id==='0'||i in fixed||!ids.includes(id))return;
+    const lv=wk===D.wk&&liveElig(id,D.me.roster_id,D.wk[id]);if(lv)live.add(id);if(lv||hold)pin[i]=id});
+  chainLive=live;const pinned=new Set(Object.values(pin));
   const base=optimize2(ids,id=>chainValue([id],cOf(id),wk).ev,{...fixed,...pin});
   for(const[i,id]of Object.entries(base.assign))prim[+i]=id;
-  const val=i=>i in fixedVal?fixedVal[i]:prim[i]?chainValue([prim[i],back[i]].filter(Boolean),cOf(prim[i]),wk).ev:0;
   const ok=(id,i)=>elig(D.players[id]?.pos||[],S[i]);
-  let vals=S.map((_,i)=>val(i));
-  for(let it=0;it<60;it++){
-    const used=new Set([...prim,...back].filter(Boolean));const free=ids.filter(x=>!used.has(x));
+  const cv=(p,bs)=>chainValue([p,...bs],cOf(p),wk);
+  const val=i=>i in fixedVal?fixedVal[i]:prim[i]?cv(prim[i],back[i]).ev:0;
+  const vals=S.map((_,i)=>val(i));
+  for(let it=0;it<80;it++){
+    const used=new Set([...prim,...back.flat()].filter(Boolean));const free=ids.filter(x=>!used.has(x));
     let best=null;
-    for(let i=0;i<n;i++){if(i in fixedVal)continue;const P=prim[i],B=back[i],v0=vals[i];
-      const tries=[];
-      for(const q of free){if(!ok(q,i))continue;tries.push([q,B],[P,q],[q,P]);}
-      if(B){tries.push([P,null],[B,P],[B,null]);for(let j=0;j<n;j++){if(j===i||j in fixedVal||!ok(B,j))continue;}}
-      for(const[p2,b2]of tries){if(!p2||(b2&&!ok(b2,i))||!ok(p2,i))continue;if(pin[i]&&p2!==pin[i])continue;if(Object.values(pin).includes(b2))continue;
-        const v=chainValue([p2,b2].filter(Boolean),cOf(p2),wk).ev;
-        // a player pushed out of this slot must be free (it is, unless it was already the other half)
-        const need=b2&&!B?0.3:1e-6;if(v-v0>need&&(!best||v-v0>best.g))best={g:v-v0,i,p:p2,b:b2}}
-      // move a backup from another slot into this slot's backup
-      for(let j=0;j<n;j++){if(j===i||!back[j]||!ok(back[j],i))continue;const q=back[j];
-        const vi=chainValue([P,q].filter(Boolean),cOf(P),wk).ev,vj=chainValue([prim[j]],cOf(prim[j]),wk).ev;
-        const g=vi+vj-v0-vals[j];if(g>1e-6&&(!best||g>best.g))best={g,i,p:P,b:q,j}}
+    for(let i=0;i<n;i++){if(i in fixedVal)continue;const P=prim[i],B=back[i];
+      const tryIt=(p,bs,need,j,jLoss)=>{if(!p||(pin[i]&&p!==pin[i]))return;const g=cv(p,bs).ev-vals[i]-(jLoss||0);if(g>need&&(!best||g>best.g))best={g,i,p,bs,j,q:j==null?null:bs[bs.length-1]}};
+      for(const q of free){if(!ok(q,i))continue;const need=P&&!curSet.has(q)?0.3:1e-6; // an extra swap has to be worth making; someone already starting costs nothing
+        if(P){tryIt(P,[...B,q],need);tryIt(q,[...B,P],need)}
+        tryIt(q,B,1e-6);B.forEach((_,k)=>tryIt(P,B.map((x,m)=>m===k?q:x),1e-6))}
+      B.forEach((q,k)=>{const rest=B.filter((_,m)=>m!==k);tryIt(q,[...rest,P],1e-6);tryIt(q,rest,1e-6)});
+      // move a backup from another slot into this one
+      if(P)for(let j=0;j<n;j++){if(j===i)continue;for(const q of back[j])if(ok(q,i))tryIt(P,[...B,q],1e-6,j,vals[j]-cv(prim[j],back[j].filter(x=>x!==q)).ev)}
     }
     if(!best)break;
-    if(best.j!=null){back[best.j]=null;vals[best.j]=val(best.j)}
-    prim[best.i]=best.p;back[best.i]=best.b;vals[best.i]=val(best.i);
+    if(best.j!=null){back[best.j]=back[best.j].filter(x=>x!==best.q);vals[best.j]=val(best.j)}
+    // drop backups who never get a game in this slot, so other slots can use them
+    const sq=cv(best.p,best.bs).seq;prim[best.i]=best.p;back[best.i]=best.bs.filter(x=>sq.some(g=>g.id===x&&g.mean>0));vals[best.i]=val(best.i);
   }
   // the starter is whoever goes first; prefer keeping a current starter in (he can still lock his last game)
   const firstDay=id=>(wk[id]?.rem.find(g=>g.mean>0)?.date)||'9999'; // first game he's projected to play, not just scheduled
-  for(let i=0;i<n;i++){if(i in fixedVal||i in pin||!back[i])continue;const a=chainValue([prim[i],back[i]],cOf(prim[i]),wk).ev,b=chainValue([back[i],prim[i]],cOf(back[i]),wk).ev;
-    const keepP=()=>{const c=cOf(prim[i]),ch=chainValue([prim[i],back[i]],c,wk);return c!=null&&ch.plan.ev!=null&&c>=ch.plan.ev};
-    if(b>a+1e-6||(Math.abs(a-b)<1e-6&&!keepP()&&firstDay(back[i])<firstDay(prim[i]))){const t=prim[i];prim[i]=back[i];back[i]=t;vals[i]=val(i)}}
+  for(let i=0;i<n;i++){if(i in fixedVal||i in pin)continue;
+    for(const q of[...back[i]]){const p=prim[i],rest=[...back[i].filter(x=>x!==q),p];const a=cv(p,back[i]),b=cv(q,rest);const keepP=a.c!=null&&a.plan.ev!=null&&a.c>=a.plan.ev;
+      if(b.ev>a.ev+1e-6||(Math.abs(a.ev-b.ev)<1e-6&&!keepP&&firstDay(q)<firstDay(p))){prim[i]=q;back[i]=rest;vals[i]=val(i)}}}
   // keep players in the slot they already occupy in Sleeper when the swap is legal, so moves stay minimal
   const curIdx={};(cur||[]).forEach((id,k)=>curIdx[id]=k);
   for(let pass=0;pass<3;pass++)for(let i=0;i<n;i++){const p=prim[i];const j=curIdx[p];if(j==null||j===i||i in fixedVal||j in fixedVal||i in pin||j in pin)continue;
-    const fits=(x,k)=>!x||ok(x,k);if(fits(prim[i],j)&&fits(back[i],j)&&fits(prim[j],i)&&fits(back[j],i)){[prim[i],prim[j]]=[prim[j],prim[i]];[back[i],back[j]]=[back[j],back[i]];[vals[i],vals[j]]=[vals[j],vals[i]]}}
-  const slots=S.map((s,i)=>{const p=prim[i],b=back[i];const ch=p?chainValue([p,b].filter(Boolean),cOf(p),wk):null;
-    return{slot:s,i,p,b,ev:vals[i],locked:i in fixedVal,ch}});
+    const fits=(a,k)=>[prim[a],...back[a]].every(x=>!x||ok(x,k));if(fits(i,j)&&fits(j,i)){[prim[i],prim[j]]=[prim[j],prim[i]];[back[i],back[j]]=[back[j],back[i]];[vals[i],vals[j]]=[vals[j],vals[i]]}}
+  const slots=S.map((s,i)=>{const p=prim[i],ch=p?cv(p,back[i]):null;
+    const bs=back[i].filter(x=>ch.seq.some(g=>g.id===x)).sort((x,y)=>firstDay(x)<firstDay(y)?-1:1);
+    return{slot:s,i,p,bs,ev:vals[i],locked:i in fixedVal,ch}});
   return{slots,total:vals.reduce((a,c)=>a+c,0)};
 }
+/* who uses the slot on which days, as consecutive runs: [{id,days}] */
+function slotRuns(sl){const out=[];for(const g of sl.ch?.seq||[]){const l=out[out.length-1];if(l&&l.id===g.id)l.days.push(dayOf(g.date));else out.push({id:g.id,days:[dayOf(g.date)]})}return out}
+const runTxt=(r,name)=>`${name(r.id)} for ${esc(r.days.join('/'))}${D.players[r.id]?.inj?` (${esc(D.players[r.id].inj)}, check he's cleared)`:''}`;
+/* plain text: callers escape it */
 function slotAdvice(sl){
   if(!sl.p)return'';if(sl.locked)return'Locked';const ch=sl.ch;if(!ch)return'';
   const first=ch.seq[0];const W=ch.plan.ev;
   if(ch.c!=null&&(W==null||ch.c>=W))return W==null?'Final: last game counts':`Consider locking ${f1(ch.c)}`;
   if(!first)return'';
-  const who=first.id===sl.p?'':`${D.players[first.id]?.n||''} `;
-  const th=ch.plan.th[0];
-  let t=th!=null?`${dayOf(first.date)}: consider locking ${who}at ${f1(th)}+`:`${dayOf(first.date)}: ${who}last game counts`;
-  if(sl.b){const bd=ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));if(bd.length)t+=`. If not, you could start ${D.players[sl.b]?.n} for ${bd.join('/')}${D.players[sl.b]?.inj?` (if cleared)`:''}`}
+  const name=id=>D.players[id]?.n||'';const th=ch.plan.th[0];const d=dayOf(first.date);
+  let t=first.id===sl.p?(th!=null?`${d}: consider locking at ${f1(th)}+`:`${d}: last game counts`)
+    :`${d}: you could start ${name(first.id)}${D.players[first.id]?.inj?' (if cleared)':''}${th!=null?` and lock at ${f1(th)}+`:''}`;
+  const later=slotRuns(sl).slice(1);
+  if(later.length)t+=`. If not, you could start ${later.map(r=>`${name(r.id)} for ${r.days.join('/')}${D.players[r.id]?.inj?' (if cleared)':''}`).join(', then ')}`;
   return t;
 }
 function myPlan(isCur){
@@ -611,29 +623,31 @@ function myPlan(isCur){
   const fixed={};if(isCur)cur.forEach((id,i)=>{if(id!=='0'&&LK(id))fixed[i]=id});
   const curSet=new Set(cur);
   const cOf=id=>{if(!isCur||!curSet.has(id))return null;const w=D.wk[id];const l=lastElig(id,D.me.roster_id,w);return l?(l.actual||0):null};
-  return{plan:planLineup(ids,wk,cur,fixed,cOf),cur,ids,LK,wk,cOf};
+  // held: today's starters stay put and only later swaps are planned. That is what the matchup cards show.
+  const held=isCur?planLineup(ids,wk,cur,fixed,cOf,true):null;let plan=planLineup(ids,wk,cur,fixed,cOf);if(held&&held.total>plan.total+1e-6)plan=held;
+  return{plan,held,cur,ids,LK,wk,cOf};
 }
 function renderLineup(){
   const el=$('v-lineup');const r=D.me;
   const wkSel=ls.get('dnba_lwk','cur');const isCur=wkSel==='cur';
-  const{plan,cur,ids,LK,wk,cOf}=myPlan(isCur);
+  const{plan,held,cur,ids,LK,wk,cOf}=myPlan(isCur);
   const evOf=id=>chainValue([id],cOf(id),wk).ev;
-  const recSlot={},backOf={};for(const sl of plan.slots){if(sl.p)recSlot[sl.p]=sl.slot;if(sl.b)backOf[sl.b]=sl}
+  const recSlot={},backOf={};for(const sl of plan.slots){if(sl.p)recSlot[sl.p]=sl.slot;for(const b of sl.bs)backOf[b]=sl}
   const curSet=new Set(cur);const recSet=new Set(plan.slots.map(x=>x.p).filter(Boolean));
   const ins=[...recSet].filter(x=>!curSet.has(x)),outs=cur.filter(x=>x!=='0'&&!recSet.has(x));
   // current lineup, no hand-offs
   const curTotal=cur.reduce((a,id,i)=>a+(id==='0'?0:(LK(id)&&isCur?counted(id,LK(id)):evOf(id))),0);
-  const rows=ids.map(id=>{const w=wk[id];const st=isCur&&curSet.has(id)?starterEV(id,LK(id)):null;return{id,w,st,ev:evOf(id)}}).sort((a,b)=>b.ev-a.ev);
-  const res=(r.reserve||[]);const hand=plan.slots.filter(x=>x.b&&!x.locked);
+  const rows=ids.map(id=>{const w=wk[id];const st=isCur&&curSet.has(id)?slotEV(held.slots[cur.indexOf(id)],id,LK(id)):null;return{id,w,st,ev:evOf(id)}}).sort((a,b)=>b.ev-a.ev);
+  const res=(r.reserve||[]);const hand=plan.slots.filter(x=>x.bs.length&&!x.locked);
   el.innerHTML=`<div class="grid">
    <div><div class="card"><h2>Recommended lineup</h2>
     <div class="row"><select id="lwk" aria-label="Week"><option value="cur"${isCur?' selected':''}>Week ${D.week} (rest of week)</option><option value="next"${!isCur?' selected':''}>Week ${D.week+1} (plan ahead)</option></select></div>
     <div class="kpis"><div><b>${f1(plan.total)}</b><span>Expected with this plan</span></div>${isCur?`<div><b>${f1(curTotal)}</b><span>Your current lineup, no swaps</span></div>`:''}</div>
-    <table style="margin-top:10px"><tbody>${plan.slots.map(sl=>`<tr><td><span class="pos">${esc(sl.slot)}</span></td><td>${sl.p?nm(sl.p)+injTxt(sl.p):'<span class="mute">Empty</span>'}${sl.b?`<div class="mute">then ${nm(sl.b)} if not locked</div>`:''}<div class="mute">${esc(slotAdvice(sl))}</div></td><td class="n">${sl.p?f1(sl.ev):''}</td></tr>`).join('')}</tbody></table>
+    <table style="margin-top:10px"><tbody>${plan.slots.map(sl=>`<tr><td><span class="pos">${esc(sl.slot)}</span></td><td>${sl.p?nm(sl.p)+injTxt(sl.p):'<span class="mute">Empty</span>'}${sl.bs.length?`<div class="mute">then ${sl.bs.map(nm).join(', then ')} if not locked</div>`:''}<div class="mute">${esc(slotAdvice(sl))}</div></td><td class="n">${sl.p?f1(sl.ev):''}</td></tr>`).join('')}</tbody></table>
     ${isCur?`<h3 style="margin-top:14px">Suggested moves in Sleeper</h3><ul class="moves">${ins.map((x,i)=>{const o=outs[i];const f=wk[x]?.rem.find(g=>g.mean>0);const og=o&&wk[o]?.rem.find(g=>g.mean>0);
       const when=f&&og&&og.date<f.date?` before his ${esc(dayOf(f.date))} game. ${nm(o)} can still play ${esc(dayOf(og.date))} first`:' now';
-      return `<li>Consider starting <b>${nm(x)}</b>${o?` over ${nm(o)}`:''}${when}.${D.players[x]?.inj?` He's listed ${esc(D.players[x].inj)}, so check he's cleared.`:''}</li>`}).join('')}${hand.map(sl=>{const dP=sl.ch.seq.filter(x=>x.id===sl.p).map(x=>dayOf(x.date)),dB=sl.ch.seq.filter(x=>x.id===sl.b).map(x=>dayOf(x.date));
-      return `<li>${esc(sl.slot)}: <b>${nm(sl.p)}</b> could go first (${esc(dP.join('/'))}). If you don't lock him, you could swap in <b>${nm(sl.b)}</b> for ${esc(dB.join('/'))}.${D.players[sl.b]?.inj?` He's listed ${esc(D.players[sl.b].inj)}, so check he's cleared first.`:''}</li>`}).join('')}${!ins.length&&!hand.length?'<li>No changes suggested. Your current starters look like the best plan.</li>':''}</ul><p class="mute">The plan lets a slot hand off to a bench player later in the week: give the starter his game first, and if it's not worth locking, bring in the backup for his game. Swap only before the incoming player's game starts.</p>`:''}
+      return `<li>Consider starting <b>${nm(x)}</b>${o?` over ${nm(o)}`:''}${when}.${D.players[x]?.inj?` He's listed ${esc(D.players[x].inj)}, so check he's cleared.`:''}</li>`}).join('')}${hand.map(sl=>{const rs=slotRuns(sl),lead=rs[0].id===sl.p;
+      return `<li>${esc(sl.slot)}: ${lead?`<b>${nm(sl.p)}</b> could go first (${esc(rs[0].days.join('/'))}). If you don't lock him, you`:'You'} could swap in ${(lead?rs.slice(1):rs).map(r=>runTxt(r,id=>`<b>${nm(id)}</b>`)).join(', then ')}.</li>`}).join('')}${!ins.length&&!hand.length?'<li>No changes suggested. Your current starters look like the best plan.</li>':''}</ul><p class="mute">The plan lets a slot hand off to one or more bench players later in the week: give the starter his game first, and if it's not worth locking, bring in the next player for his game. Swap only before the incoming player's game starts.</p>`:''}
    </div>
    ${res.length?`<div class="card"><h3>Injured reserve</h3>${res.map(id=>`<div>${nm(id)}${injTxt(id)}</div>`).join('')}</div>`:''}
    </div>
